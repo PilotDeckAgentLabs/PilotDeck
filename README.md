@@ -1,9 +1,11 @@
-# PilotDeck
+# PilotDeck — 轻量自托管 ProjectOps × AgentOps 控制台
 ![PilotDeckIcon](docs/img/icon-black.png)
 
 English README: [README.en.md](./README.en.md)
 
 PilotDeck 是面向个人开发者与团队内部的 **ProjectOps × AgentOps 控制台**：以**项目推进**与**审计可追踪**为核心，提供可理解、可编辑、可审查的 Agent 协作与成本可观测能力，降低协作摩擦与进度漂移。
+
+PilotDeck is a lightweight, self-hosted **AgentOps and project management console** for AI agent collaboration, audit trails, and token/cost observability.
 
 ---
 
