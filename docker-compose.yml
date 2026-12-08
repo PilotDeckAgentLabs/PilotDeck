@@ -1,0 +1,17 @@
+services:
+  pilotdeck:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pilotdeck
+    restart: unless-stopped
+    ports:
+      - "${PM_PORT:-8689}:8689"
+    environment:
+      PM_PORT: 8689
+      PM_DEBUG: 0
+      PM_DB_FILE: /app/data/pm.db
+      PM_ADMIN_TOKEN: ${PM_ADMIN_TOKEN:-}
+      PM_AGENT_TOKEN: ${PM_AGENT_TOKEN:-}
+    volumes:
+      - ./data:/app/data
