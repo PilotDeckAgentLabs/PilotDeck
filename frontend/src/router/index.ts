@@ -1,8 +1,7 @@
 // Vue Router Setup
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import { checkAuth } from '../api/client'
-import ProjectsPage from '../pages/ProjectsPage.vue'
+import { checkAuth } from '../api/auth'
 import LoginPage from '../pages/LoginPage.vue'
 
 const router = createRouter({
@@ -14,60 +13,28 @@ const router = createRouter({
       component: LoginPage,
       meta: { requiresAuth: false }
     },
+    { path: '/', redirect: '/tasks' },
     {
-      path: '/',
+      path: '/projects',
       name: 'projects',
-      component: ProjectsPage,
+      component: () => import('../features/projects/ProjectsPage.vue'),
       meta: { requiresAuth: true }
     },
     {
       path: '/tasks',
       name: 'tasks',
-      component: () => import('../pages/TasksPage.vue'),
+      component: () => import('../features/tasks/TasksPage.vue'),
       meta: { requiresAuth: true }
     },
-    // { path: '/project/:id', name: 'project-detail', component: ProjectDetailPage }
   ],
 })
 
-// Navigation guard for authentication
-router.beforeEach(async (to, from, next) => {
-  const authStore = useAuthStore()
-  
-  // Check if route requires authentication
-  const requiresAuth = to.meta.requiresAuth !== false
-  
-  // If already checking auth, wait
-  if (authStore.isLoading) {
-    next()
-    return
-  }
-  
-  // If not authenticated, check with server
-  if (!authStore.isAuthenticated) {
-    authStore.setLoading(true)
-    try {
-      const user = await checkAuth()
-      if (user) {
-        authStore.setUser(user)
-      }
-    } catch (error) {
-      // Not authenticated
-    } finally {
-      authStore.setLoading(false)
-    }
-  }
-  
-  // Redirect logic
-  if (requiresAuth && !authStore.isAuthenticated) {
-    // Redirect to login if not authenticated
-    next('/login')
-  } else if (to.path === '/login' && authStore.isAuthenticated) {
-    // Redirect to home if already authenticated
-    next('/')
-  } else {
-    next()
-  }
+router.beforeEach(async to => {
+  const auth = useAuthStore()
+  if (!auth.user) auth.setUser(await checkAuth())
+  if (!auth.user && to.meta.requiresAuth !== false) return '/login'
+  if (auth.user && to.name === 'login') return '/'
+  if (to.name === 'tasks' && !auth.isOwner) return '/projects'
 })
 
 export default router

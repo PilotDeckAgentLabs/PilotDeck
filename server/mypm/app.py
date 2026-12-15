@@ -7,6 +7,7 @@ from flask_cors import CORS
 
 from .config import Config
 from .storage import (
+    Database,
     ProjectsStore,
     AgentRunsStore,
     AgentEventsStore,
@@ -15,10 +16,10 @@ from .storage import (
     TokenUsageStore,
 )
 from .services import ProjectService, AgentService, DeployService
-from .domain.auth import require_admin, require_agent, generate_secret_key
+from .domain.auth import generate_secret_key
 
 
-def create_app(config: Config = None) -> Flask:
+def create_app(config: Config | None = None) -> Flask:
     """Create and configure Flask application.
     
     Args:
@@ -52,39 +53,27 @@ def create_app(config: Config = None) -> Flask:
     app.config['ROOT_DIR'] = config.ROOT_DIR
     app.config['DB_FILE'] = config.DB_FILE
     
-    # Initialize storage layer (SQLite)
-    projects_store = ProjectsStore(config.DB_FILE)
-    agent_runs_store = AgentRunsStore(config.DB_FILE)
-    agent_events_store = AgentEventsStore(config.DB_FILE)
-    agent_profiles_store = AgentProfilesStore(config.DB_FILE)
-    agent_capabilities_store = AgentCapabilitiesStore(config.DB_FILE)
-    token_usage_store = TokenUsageStore(config.DB_FILE)
-    
-    # Initialize services
-    project_service = ProjectService(projects_store)
-    agent_service = AgentService(agent_runs_store)
-    deploy_service = DeployService(
+    # Migrate once per app, then use short-lived connections for each operation.
+    db = Database(config.DB_FILE)
+    projects_store = ProjectsStore(db)
+    agent_runs_store = AgentRunsStore(db)
+    stores = {
+        "projects_store": projects_store,
+        "agent_runs_store": agent_runs_store,
+        "agent_events_store": AgentEventsStore(db),
+        "agent_profiles_store": AgentProfilesStore(db),
+        "agent_capabilities_store": AgentCapabilitiesStore(db),
+        "token_usage_store": TokenUsageStore(db),
+    }
+    app.extensions["stores"] = stores
+    app.extensions["project_service"] = ProjectService(projects_store)
+    app.extensions["agent_service"] = AgentService(agent_runs_store)
+    app.extensions["deploy_service"] = DeployService(
         root_dir=config.ROOT_DIR,
         state_file=config.DEPLOY_STATE_FILE,
         log_file=config.DEPLOY_LOG_FILE,
         unit_prefix=config.DEPLOY_UNIT_PREFIX
     )
-    
-    # Register in app extensions
-    app.extensions.setdefault('stores', {})
-    app.extensions['stores']['projects_store'] = projects_store
-    app.extensions['stores']['agent_runs_store'] = agent_runs_store
-    app.extensions['stores']['agent_events_store'] = agent_events_store
-    app.extensions['stores']['agent_profiles_store'] = agent_profiles_store
-    app.extensions['stores']['agent_capabilities_store'] = agent_capabilities_store
-    app.extensions['stores']['token_usage_store'] = token_usage_store
-    
-    app.extensions['projects_store'] = projects_store
-    app.extensions['project_service'] = project_service
-    app.extensions['agent_service'] = agent_service
-    app.extensions['deploy_service'] = deploy_service
-    app.extensions['require_agent'] = require_agent
-    app.extensions['require_admin'] = require_admin
 
     # Maintenance flags (used for DB restore).
     app.extensions.setdefault('maintenance', {})
@@ -111,7 +100,8 @@ def create_app(config: Config = None) -> Flask:
         }), 503
     
     # Register blueprints
-    from .api import projects, stats, meta, agent, agent_ops, admin_ops, auth, tasks
+    from .api import projects, stats, meta, agent, agent_ops, admin_ops, auth
+    from .tasks import routes as tasks
     
     app.register_blueprint(auth.bp, url_prefix='/api/auth')
     app.register_blueprint(tasks.bp, url_prefix='/api/tasks')

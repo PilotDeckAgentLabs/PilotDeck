@@ -317,3 +317,69 @@ def _v5_tasks(conn: sqlite3.Connection) -> None:
             PRIMARY KEY(task_id, version)
         );
     """)
+
+@migration
+def _v6_task_projections(conn: sqlite3.Connection) -> None:
+    """Index the existing v5 snapshots without rewriting historical JSON.
+
+    Virtual columns cannot drift from the payload. Only one version of an
+    approval decision or numbered report can be committed for each task.
+    """
+    # Keep DDL, validation and the user_version bump in one transaction.
+    # executescript would implicitly commit the caller's pending transaction.
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    if get_user_version(conn) >= 6:
+        return
+    if sqlite3.sqlite_version_info < (3, 31, 0):
+        raise RuntimeError("PilotDeck requires SQLite 3.31+ with JSON functions")
+    conn.execute("SELECT json_valid('{}')")
+    columns = {
+        "tasks": {
+            "state": "TEXT AS (json_extract(payload_json,'$.state')) NOT NULL",
+            "priority": "TEXT AS (json_extract(payload_json,'$.priority')) NOT NULL",
+            "created_at": "TEXT AS (json_extract(payload_json,'$.createdAt')) NOT NULL",
+            "updated_at": "TEXT AS (json_extract(payload_json,'$.updatedAt')) NOT NULL",
+            "version": "INTEGER AS (json_extract(payload_json,'$.version')) NOT NULL CHECK(version>0)",
+            "parent_id": "TEXT AS (nullif(json_extract(payload_json,'$.parentId'),'')) REFERENCES tasks(id)",
+            "pending_id": """TEXT AS (json_extract(payload_json,'$.pending.id'))
+                CHECK ((state='waiting')=(pending_id IS NOT NULL))
+                CHECK ((state='unrouted')=(project_id IS NULL))""",
+        },
+        "task_events": {
+            "action": "TEXT AS (json_extract(payload_json,'$.action')) NOT NULL",
+            "occurred_at": "TEXT AS (json_extract(payload_json,'$.at')) NOT NULL",
+            "approval_id": "TEXT AS (json_extract(payload_json,'$.approval.id'))",
+            "report_version": "INTEGER AS (json_extract(payload_json,'$.report.version'))",
+        },
+    }
+    for table, definitions in columns.items():
+        for name, definition in definitions.items():
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+    conn.execute("CREATE INDEX task_queue ON tasks(state, priority, created_at)")
+    conn.execute("CREATE INDEX task_followups ON tasks(parent_id) WHERE parent_id IS NOT NULL")
+    conn.execute("CREATE UNIQUE INDEX task_pending ON tasks(pending_id) WHERE pending_id IS NOT NULL")
+    conn.execute("""CREATE UNIQUE INDEX task_decision ON task_events(task_id, approval_id)
+                    WHERE action IN ('approve','deny')""")
+    conn.execute("""CREATE UNIQUE INDEX task_report_revision ON task_events(task_id, report_version)
+                    WHERE report_version IS NOT NULL""")
+    conn.execute("""CREATE VIEW task_approvals AS
+        SELECT r.task_id, r.approval_id, r.occurred_at AS requested_at,
+               json_extract(r.payload_json,'$.approval.kind') AS kind,
+               d.action AS decision, d.occurred_at AS decided_at
+        FROM task_events r LEFT JOIN task_events d
+          ON r.task_id=d.task_id AND r.approval_id=d.approval_id
+          AND d.action IN ('approve','deny')
+        WHERE r.action='request'""")
+    conn.execute("""CREATE VIEW task_reports AS
+        SELECT task_id, report_version, occurred_at, json_extract(payload_json,'$.report') AS report
+        FROM task_events WHERE report_version IS NOT NULL""")
+    if conn.execute("PRAGMA foreign_key_check(tasks)").fetchone():
+        raise RuntimeError("Cannot migrate a task with a missing project or parent")
+    # The composite primary key makes count + bounds sufficient for continuity.
+    if conn.execute("""SELECT 1 FROM tasks t LEFT JOIN task_events e ON e.task_id=t.id
+        GROUP BY t.id HAVING count(e.version) != t.version
+            OR min(e.version) != 1 OR max(e.version) != t.version
+            OR sum(e.version IS NOT json_extract(e.payload_json, '$.version')) > 0
+        LIMIT 1""").fetchone():
+        raise RuntimeError("Task version does not match its event history")

@@ -10,16 +10,13 @@ This document provides a high-level system architecture overview for all develop
 
 ## System Overview
 
-PilotDeck is a self-hosted **ProjectOps × AgentOps** control console for individual developers and internal teams. It provides project management with agent integration, audit trail, and cost observability.
+PilotDeck tracks work as independently reviewable tasks. A project provides long-lived context and a route to an external execution session. The default `/tasks` queue and the project-specific queue opened from `/projects` share one source of truth.
 
-**Core Philosophy**:
-- **Project-driven**: `projects / runs / events / actions` model
-- **Process auditable**: Append-only timeline (who, what, when, why)
-- **Cost observable**: Token/cost tracking and aggregation
-- **Lightweight**: Single-file SQLite database, no external dependencies
-- **Concurrent-safe**: Optimistic locking with `updatedAt + ifUpdatedAt`
+1. The supervisor registers a goal, provenance and acceptance criteria. An owner resolves uncertain project assignments.
+2. The host hands work to the project session. The session claims the task and reports progress, milestones, approval requests and delivery. Recording an action does not start or stop a process.
+3. The owner resolves approval requests. Reviewers verify delivery and publish versioned task reports. Follow-up tasks link to completed work in the same project.
 
----
+See the [task API](../server/docs/API_REFERENCE.md) and [database upgrade instructions](../server/docs/DATABASE.md).
 
 ## Technology Stack
 
@@ -48,6 +45,7 @@ PilotDeck/
 │   ├── mypm/                  # Main package
 │   │   ├── app.py             # Application factory
 │   │   ├── config.py          # Configuration
+│   │   ├── tasks/             # Task model, workflow, service, routes and persistence
 │   │   ├── domain/            # Domain logic
 │   │   ├── storage/           # SQLite stores
 │   │   ├── services/          # Business logic
@@ -60,7 +58,8 @@ PilotDeck/
 │       └── AUTHENTICATION.md  # Auth system
 ├── frontend/                  # Vue 3 frontend
 │   ├── src/
-│   │   ├── api/               # API client
+│   │   ├── features/          # tasks/ and projects/ own their types, API and UI
+│   │   ├── api/               # Shared HTTP, authentication and operations
 │   │   ├── components/        # Vue components
 │   │   ├── stores/            # Pinia stores
 │   │   ├── pages/             # Page components
@@ -90,7 +89,13 @@ PilotDeck/
 
 ## Data Model
 
-### Core Entities
+### Task lifecycle
+
+`tasks` stores the latest snapshot. A task starts in `unrouted` or `todo`. A local `projectId` is required for assignment. Host project and session identifiers belong to the assignment. Tasks use an integer `version` independent of project `updatedAt`.
+
+Every successful command atomically updates the snapshot and appends one `task_events` row. The [workflow](../server/mypm/tasks/workflow.py) defines transitions and role permissions. The API exposes `availableActions` for the current detail and checks the command again on submission. Approval decisions and report revisions remain queryable via `task_approvals` and `task_reports`.
+
+### Project entities
 
 ```
 Project (projects table)
@@ -229,7 +234,8 @@ Admin → Token Auth → Blueprint → Service → SQLite Backup/Restore
 |------|----------|-------------|
 | **Session** | Web UI | Flask session cookies |
 | **Admin Token** | Backup/Restore/Deploy | `X-PM-Token` header |
-| **Agent Token** | Agent API | `X-PM-Agent-Token` header (optional) |
+| **Task roles** | Task API | Admin session, configured supervisor token or distinct worker token |
+| **Agent Token** | Project activity API | `X-PM-Agent-Token` header (optional) |
 
 **Default User**:
 - Username: `admin`
@@ -306,16 +312,12 @@ App.vue
   ↓
 Router (Auth Guards)
   ↓
-Pages (ProjectsPage, LoginPage)
+TasksPage → useTaskBoard / useTaskFilters → task summaries and selected detail
+ProjectsPage → project store / project detail → project activity timeline
+LoginPage → auth store
   ↓
-Components (ProjectCard, ProjectDetailModal, AgentTimeline)
-  ↓
-Stores (Pinia: projects, agent, auth)
-  ↓
-API Client (fetch with credentials)
+Feature API modules → shared HTTP client
 ```
-
----
 
 ## Deployment
 

@@ -18,19 +18,19 @@ Welcome to the PilotDeck frontend developer guide! This directory contains every
 ## 🛠 Common Tasks
 
 ### How do I add a new component?
-1. Create your `.vue` file in `src/components/`.
+1. Place domain components under `src/features/tasks/` or `src/features/projects/`. Keep shared components in `src/components/`.
 2. Follow the design tokens in `src/styles/tokens.css` for styling.
 3. Document the component in `frontend/docs/COMPONENTS.md`.
 4. See [COMPONENTS.md#component-best-practices](./COMPONENTS.md) for more details.
 
 ### How do I add a new page?
-1. Create a new component in `src/pages/`.
+1. Create the page in its feature directory.
 2. Register the route in `src/router/index.ts`.
 3. Ensure auth guards are correctly applied.
 
 ### How do I manage state?
-1. Use Pinia stores in `src/stores/`.
-2. Define types in `src/api/types.ts`.
+1. Keep page state in feature composables. Use Pinia for shared state.
+2. Define feature types in `model.ts` and shared request types in `src/api/types.ts`.
 
 ## 💻 Development Workflow
 

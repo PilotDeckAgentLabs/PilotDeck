@@ -3,7 +3,6 @@
 
 from sqlite3 import IntegrityError
 from flask import Blueprint, jsonify, request, current_app
-from typing import Dict
 
 from ..domain.errors import ProjectNotFoundError, ValidationError, ConcurrencyConflictError
 from ..domain.auth import require_login_or_agent
@@ -174,7 +173,7 @@ def reorder_projects():
             }), 400
         
         projects = service.reorder_projects(ids)
-        store = current_app.extensions.get('projects_store')
+        store = current_app.extensions['stores']['projects_store']
         last_updated = store.last_updated() if store else None
         
         return jsonify({
@@ -207,7 +206,7 @@ def batch_update_projects():
             }), 400
         
         results, changed = service.batch_update(ops)
-        store = current_app.extensions.get('projects_store')
+        store = current_app.extensions['stores']['projects_store']
         last_updated = store.last_updated() if store else None
         
         return jsonify({

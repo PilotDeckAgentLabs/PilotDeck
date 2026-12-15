@@ -2,42 +2,15 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 
-export interface User {
-  id: string
-  username: string
-  role: string
-}
+import type { User } from '../api/types'
 
 export const useAuthStore = defineStore('auth', () => {
-  // State
   const user = ref<User | null>(null)
-  const isLoading = ref(false)
+  const isOwner = computed(() => user.value?.role === 'admin')
 
-  // Getters
-  const isAuthenticated = computed(() => user.value !== null)
-
-  // Actions
-  function setUser(newUser: User | null) {
-    user.value = newUser
+  function setUser(value: User | null) {
+    user.value = value
   }
 
-  function setLoading(loading: boolean) {
-    isLoading.value = loading
-  }
-
-  function clearUser() {
-    user.value = null
-  }
-
-  return {
-    // State
-    user,
-    isLoading,
-    // Getters
-    isAuthenticated,
-    // Actions
-    setUser,
-    setLoading,
-    clearUser,
-  }
+  return { user, isOwner, setUser }
 })

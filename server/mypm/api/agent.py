@@ -1,19 +1,14 @@
 # -*- coding: utf-8 -*-
 import uuid
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Optional
 
+from ..domain.auth import require_agent, require_login_or_agent
+from ..services.project_actions import apply_project_actions
 from flask import Blueprint, current_app, jsonify, request
 
 
 bp = Blueprint('agent_api', __name__)
-
-
-def _require_agent():
-    fn = current_app.extensions.get('require_agent')
-    if not fn:
-        return True, None
-    return fn()
 
 
 def _stores():
@@ -33,57 +28,9 @@ def _parse_iso(ts: str) -> Optional[datetime]:
         return None
 
 
-def _clamp_int(v, lo: int, hi: int) -> int:
-    try:
-        iv = int(v)
-    except Exception:
-        iv = lo
-    if iv < lo:
-        return lo
-    if iv > hi:
-        return hi
-    return iv
-
-
-def _project_find_by_id(data: Dict, project_id: str) -> Optional[Dict]:
-    for p in data.get('projects', []) or []:
-        if isinstance(p, dict) and p.get('id') == project_id:
-            return p
-    return None
-
-
-def _project_get_tags(project: Dict) -> List[str]:
-    tags = project.get('tags')
-    if not isinstance(tags, list):
-        return []
-    out = []
-    for t in tags:
-        s = str(t).strip()
-        if s and s not in out:
-            out.append(s)
-    return out
-
-
-def _build_action_event(action_id: str, *, project_id: str, run_id: Optional[str], agent_id: Optional[str],
-                        typ: str, level: str, title: str, message: str, data: Dict) -> Dict:
-    now = datetime.now().isoformat()
-    return {
-        'id': action_id,
-        'ts': now,
-        'type': typ,
-        'level': level,
-        'projectId': project_id,
-        'runId': run_id,
-        'agentId': agent_id,
-        'title': title,
-        'message': message,
-        'data': data,
-    }
-
-
 @bp.route('/actions', methods=['POST'])
 def agent_actions():
-    ok, err = _require_agent()
+    ok, err = require_agent()
     if not ok:
         return err
 
@@ -102,212 +49,14 @@ def agent_actions():
         if not events_store or not project_service:
             return jsonify({"success": False, "error": "stores not configured"}), 500
 
-        changed = False
-        results = []
-
-        for a in actions:
-            try:
-                if not isinstance(a, dict):
-                    raise ValueError('action must be an object')
-
-                action_id = str(a.get('id') or '').strip()
-                if not action_id:
-                    action_id = f"act-{str(uuid.uuid4())[:8]}"
-
-                existing = events_store.exists(action_id)
-                if existing:
-                    pid = existing.get('projectId') or (a.get('projectId') or default_project_id)
-                    project = None
-                    if pid:
-                        try:
-                            project = project_service.get_project(str(pid))
-                        except Exception:
-                            project = None
-                    results.append({
-                        "id": action_id,
-                        "success": True,
-                        "status": 200,
-                        "projectId": pid,
-                        "event": existing,
-                        "project": project,
-                        "message": "action exists",
-                    })
-                    continue
-
-                project_id = a.get('projectId') or default_project_id
-                if not project_id or not isinstance(project_id, str):
-                    raise ValueError('projectId is required')
-
-                try:
-                    project = project_service.get_project(project_id)
-                except Exception:
-                    results.append({
-                        "id": action_id,
-                        "success": False,
-                        "status": 404,
-                        "projectId": project_id,
-                        "error": f"项目未找到: {project_id}",
-                    })
-                    continue
-
-                if_updated_at = a.get('ifUpdatedAt')
-                if if_updated_at and str(project.get('updatedAt') or '') != str(if_updated_at):
-                    results.append({
-                        "id": action_id,
-                        "success": False,
-                        "status": 409,
-                        "projectId": project_id,
-                        "error": "Conflict: updatedAt mismatch",
-                        "data": {
-                            "expectedUpdatedAt": if_updated_at,
-                            "actualUpdatedAt": project.get('updatedAt'),
-                        }
-                    })
-                    continue
-
-                action_type = str(a.get('type') or '').strip()
-                params = a.get('params') if isinstance(a.get('params'), dict) else {}
-                record_only = bool(a.get('recordOnly'))
-
-                before = {
-                    "status": project.get('status'),
-                    "priority": project.get('priority'),
-                    "progress": project.get('progress'),
-                    "tags": _project_get_tags(project),
-                }
-                patch = {}
-                event_message = ''
-
-                if action_type == 'set_status':
-                    status = str(params.get('status') or '').strip()
-                    allowed = {"planning", "in-progress", "paused", "completed", "cancelled"}
-                    if status not in allowed:
-                        raise ValueError(f"invalid status: {status}")
-                    if project.get('status') != status:
-                        patch['status'] = status
-                    event_message = f"set status -> {status}"
-                elif action_type == 'set_priority':
-                    pr = str(params.get('priority') or '').strip()
-                    allowed = {"low", "medium", "high", "urgent"}
-                    if pr not in allowed:
-                        raise ValueError(f"invalid priority: {pr}")
-                    if project.get('priority') != pr:
-                        patch['priority'] = pr
-                    event_message = f"set priority -> {pr}"
-                elif action_type == 'set_progress':
-                    nv = _clamp_int(params.get('progress'), 0, 100)
-                    if int(project.get('progress') or 0) != nv:
-                        patch['progress'] = nv
-                    event_message = f"set progress -> {nv}%"
-                elif action_type == 'bump_progress':
-                    delta = params.get('delta')
-                    try:
-                        d = int(delta)
-                    except Exception:
-                        raise ValueError('delta must be an integer')
-                    cur = int(project.get('progress') or 0)
-                    nv = _clamp_int(cur + d, 0, 100)
-                    if cur != nv:
-                        patch['progress'] = nv
-                    event_message = f"bump progress {d} -> {nv}%"
-                elif action_type == 'append_note':
-                    note = str(params.get('note') or '').strip()
-                    if not note:
-                        raise ValueError('note is required')
-                    also_write = bool(params.get('alsoWriteToProjectNotes'))
-                    if also_write:
-                        cur_notes = str(project.get('notes') or '').rstrip()
-                        prefix = datetime.now().strftime('%Y-%m-%d %H:%M')
-                        who = str(agent_id or 'agent')
-                        line = f"[{prefix}] ({who}) {note}"
-                        patch['notes'] = (cur_notes + "\n" + line).lstrip() if cur_notes else line
-                    event_message = note
-                elif action_type == 'add_tag':
-                    tag = str(params.get('tag') or '').strip()
-                    if not tag:
-                        raise ValueError('tag is required')
-                    tags = _project_get_tags(project)
-                    if tag not in tags:
-                        tags.append(tag)
-                        patch['tags'] = tags
-                    event_message = f"add tag: {tag}"
-                elif action_type == 'remove_tag':
-                    tag = str(params.get('tag') or '').strip()
-                    if not tag:
-                        raise ValueError('tag is required')
-                    tags = _project_get_tags(project)
-                    if tag in tags:
-                        tags = [t for t in tags if t != tag]
-                        patch['tags'] = tags
-                    event_message = f"remove tag: {tag}"
-                else:
-                    raise ValueError(f"unknown action type: {action_type}")
-
-                after = {
-                    "status": patch.get('status', project.get('status')),
-                    "priority": patch.get('priority', project.get('priority')),
-                    "progress": patch.get('progress', project.get('progress')),
-                    "tags": patch.get('tags', _project_get_tags(project)),
-                }
-
-                if (not record_only) and patch:
-                    try:
-                        project = project_service.patch_project(project_id, patch, if_updated_at=if_updated_at)
-                        changed = True
-                    except Exception as e:
-                        # Keep the existing API behavior for conflicts.
-                        msg = str(e)
-                        if 'mismatch' in msg or 'Conflict' in msg:
-                            results.append({
-                                "id": action_id,
-                                "success": False,
-                                "status": 409,
-                                "projectId": project_id,
-                                "error": "Conflict: updatedAt mismatch",
-                                "data": {"message": msg}
-                            })
-                            continue
-                        raise
-
-                evt = _build_action_event(
-                    action_id,
-                    project_id=project_id,
-                    run_id=run_id,
-                    agent_id=agent_id,
-                    typ=f"action.{action_type}",
-                    level='info',
-                    title=action_type,
-                    message=event_message,
-                    data={
-                        "action": {
-                            "type": action_type,
-                            "params": params,
-                            "recordOnly": record_only,
-                            "ifUpdatedAt": if_updated_at,
-                        },
-                        "before": before,
-                        "after": after,
-                        "projectUpdatedAt": project.get('updatedAt'),
-                    }
-                )
-                events_store.append(evt)
-
-                results.append({
-                    "id": action_id,
-                    "success": True,
-                    "status": 200,
-                    "projectId": project_id,
-                    "changed": bool((not record_only) and patch),
-                    "project": project,
-                    "event": evt,
-                })
-            except Exception as e:
-                results.append({
-                    "success": False,
-                    "status": 400,
-                    "error": str(e),
-                    "action": a,
-                })
+        results, changed = apply_project_actions(
+            actions,
+            default_project_id=default_project_id,
+            agent_id=agent_id,
+            run_id=run_id,
+            project_service=project_service,
+            events_store=events_store,
+        )
 
         return jsonify({
             "success": True,
@@ -323,7 +72,7 @@ def agent_actions():
 
 @bp.route('/events', methods=['POST'])
 def agent_create_event():
-    ok, err = _require_agent()
+    ok, err = require_agent()
     if not ok:
         return err
 
@@ -362,10 +111,8 @@ def agent_create_event():
 
 
 @bp.route('/events', methods=['GET'])
+@require_login_or_agent
 def agent_list_events():
-    ok, err = _require_agent()
-    if not ok:
-        return err
 
     stores = _stores()
     events_store = stores.get('agent_events_store')
@@ -407,12 +154,11 @@ def agent_list_events():
 @bp.route('/runs', methods=['POST'])
 def agent_create_run():
     """Create new agent run (idempotent)."""
-    ok, err = _require_agent()
+    ok, err = require_agent()
     if not ok:
         return err
 
     try:
-        from ..domain.errors import AgentRunNotFoundError
         agent_service = current_app.extensions.get('agent_service')
         
         body = request.get_json(silent=True) or {}
@@ -432,11 +178,9 @@ def agent_create_run():
 
 
 @bp.route('/runs', methods=['GET'])
+@require_login_or_agent
 def agent_list_runs():
     """List agent runs with filtering."""
-    ok, err = _require_agent()
-    if not ok:
-        return err
 
     try:
         agent_service = current_app.extensions.get('agent_service')
@@ -483,7 +227,7 @@ def agent_list_runs():
 @bp.route('/runs/<run_id>', methods=['GET'])
 def agent_get_run(run_id: str):
     """Get single run by ID."""
-    ok, err = _require_agent()
+    ok, err = require_agent()
     if not ok:
         return err
 
@@ -503,7 +247,7 @@ def agent_get_run(run_id: str):
 @bp.route('/runs/<run_id>', methods=['PATCH'])
 def agent_patch_run(run_id: str):
     """Update agent run (PATCH)."""
-    ok, err = _require_agent()
+    ok, err = require_agent()
     if not ok:
         return err
 

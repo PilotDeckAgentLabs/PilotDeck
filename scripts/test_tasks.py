@@ -1,5 +1,8 @@
 """Run with python -m unittest scripts.test_tasks. Uses only temporary databases."""
 import importlib.util
+import json
+import sqlite3
+from contextlib import closing
 import os
 from pathlib import Path
 import tempfile
@@ -8,7 +11,8 @@ from unittest.mock import patch
 
 from server.mypm.app import create_app
 from server.mypm.config import Config
-from server.mypm.storage.sqlite_db import connect, MIGRATIONS, set_user_version
+from server.mypm.storage.sqlite_db import connect, MIGRATIONS, set_user_version, migrate
+from server.mypm.api.admin_ops import _prepare_snapshot
 
 SKILL = Path(__file__).resolve().parents[1] / "pilotdeck-skill/scripts/tasks.py"
 spec = importlib.util.spec_from_file_location("task_cli", SKILL)
@@ -148,6 +152,18 @@ class TaskTests(unittest.TestCase):
         path.write_text("\n" + text.replace("汇总", "renamed"), encoding="utf8")
         self.assertEqual(items[0]["sourceKey"], cli.scan(path)[0]["sourceKey"])
 
+    def test_restore_v1_project_budget(self):
+        path = str(self.root / "legacy-v1.db")
+        with closing(connect(path)) as db, db:
+            MIGRATIONS[0](db)
+            set_user_version(db, 1)
+            db.execute("""INSERT INTO projects(id,name,status,priority,created_at,updated_at,payload_json)
+                          VALUES('old','Legacy','planning','high','a','b',?)""",
+                       (json.dumps({"budget": {"planned": 42}}),))
+        self.assertTrue(_prepare_snapshot(path))
+        with closing(connect(path)) as db:
+            self.assertEqual(db.execute("SELECT budget FROM projects").fetchone()[0], 42)
+
     def test_upgrade_v4_preserves_project(self):
         self.cfg.DB_FILE = str(self.root / "legacy.db")
         db = connect(self.cfg.DB_FILE)
@@ -164,3 +180,123 @@ class TaskTests(unittest.TestCase):
         client.environ_base["HTTP_X_PM_AGENT_TOKEN"] = "test-lead"
         self.assertEqual(client.get("/api/projects/old").json["data"]["name"], "Legacy")
         self.assertEqual(client.post("/api/tasks", json={**self.body,"projectId":"old"}).status_code, 201)
+
+    def test_board_is_scoped_and_excludes_report_bodies(self):
+        self.start()
+        self.act("deliver", **self.delivery)
+        self.act("finalize", client=self.lead, summary="验收", checks="复核")
+        done = self.t
+        self.create(projectId=None)
+        result = self.owner.get("/api/tasks/board", query_string={"projectId": self.pid})
+        self.assertEqual(result.status_code, 200)
+        board = result.json["data"]
+        self.assertEqual(board["projects"], [{"id": self.pid, "name": "Studio"}])
+        self.assertEqual(len(board["tasks"]), 1)
+        row = board["tasks"][0]
+        self.assertEqual(row["id"], done["id"])
+        self.assertEqual(row["reportSummary"], "验收")
+        self.assertTrue({"delivery", "report", "events", "previewPng"}.isdisjoint(row))
+        self.assertEqual(self.owner.get("/api/tasks?state=unknown").status_code, 400)
+        self.assertEqual(len(self.owner.get("/api/tasks?state=done").json["data"]), 1)
+        self.assertEqual(self.worker.get("/api/tasks/board", query_string=self.assignment).status_code, 403)
+
+    def test_available_actions_match_role_and_current_version(self):
+        self.start()
+        self.act("request", kind="登录", detail="核对平台", resume="确认结果")
+        self.assertEqual(self.owner.get(self.path).json["data"]["availableActions"], ["approve", "deny"])
+        self.assertEqual(self.lead.get(self.path).json["data"]["availableActions"], [])
+        self.assertEqual(self.worker.get(self.path, query_string=self.assignment).json["data"]["availableActions"], [])
+        self.act("approve", client=self.owner, approvalId=self.t["pending"]["id"])
+        self.assertEqual(self.worker.get(self.path, query_string=self.assignment).json["data"]["availableActions"], ["claim"])
+
+    def test_directory_crud_and_authenticated_timeline(self):
+        for name in ("profiles", "capabilities"):
+            endpoint = "/api/agent/" + name
+            item = self.lead.post(endpoint, json={"name": "Writer", "description": "Initial"}).json["data"]
+            self.assertEqual(self.lead.post(endpoint, json={"id": item["id"], "name": "Other"}).json["data"]["name"], "Writer")
+            url = endpoint + "/" + item["id"]
+            self.assertEqual(self.lead.patch(url, json={"enabled": False, "name": "Editor"}).status_code, 200)
+            self.assertEqual(self.lead.get(endpoint+"?enabled=false").json["total"], 1)
+            self.assertEqual(self.lead.get(url).json["data"]["description"], "Initial")
+            self.assertEqual(self.lead.delete(url).status_code, 200)
+            self.assertEqual(self.lead.get(url).status_code, 404)
+        for path in ("/api/agent/runs", "/api/agent/events"):
+            self.assertEqual(self.owner.get(path).status_code, 200)
+            self.assertEqual(self.app.test_client().get(path).status_code, 401)
+            self.assertEqual(self.owner.post(path, json={}).status_code, 401)
+
+    def legacy_snapshot(self):
+        """Materialize a populated v5 DB using the historical schema and raw v5 wire records."""
+        path = str(self.root / "v5.db")
+        with closing(connect(self.cfg.DB_FILE)) as source, closing(connect(path)) as db, db:
+            for migration in MIGRATIONS[:5]:
+                migration(db)
+            set_user_version(db, 5)
+            for table in ("projects", "tasks", "task_events"):
+                columns = ",".join(row["name"] for row in db.execute(f"PRAGMA table_info({table})"))
+                rows = source.execute(f"SELECT {columns} FROM {table}")
+                marks = ",".join("?" for _ in columns.split(","))
+                db.executemany(f"INSERT INTO {table} VALUES({marks})", rows)
+        return path
+
+    def test_populated_v5_upgrade_preserves_history_and_views(self):
+        self.start()
+        self.act("request", kind="登录", detail="需要授权", resume="继续")
+        self.act("approve", client=self.owner, approvalId=self.t["pending"]["id"])
+        self.act("claim")
+        self.act("deliver", **self.delivery)
+        self.act("finalize", client=self.lead, summary="通过", checks="复核")
+        self.act("revise", client=self.lead, summary="第二版", checks="复核", detail="补充")
+        before = self.owner.get(self.path).json["data"]
+        self.create(parentId=self.t["id"])
+        self.start()
+        self.act("request", kind="审核", detail="新申请", resume="继续")
+        path = self.legacy_snapshot()
+        self.assertTrue(_prepare_snapshot(path))
+        self.cfg.DB_FILE = path
+        app = create_app(self.cfg)
+        with closing(connect(path)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 6)
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
+            self.assertEqual([r[0] for r in db.execute("SELECT decision FROM task_approvals ORDER BY requested_at")], ["approve", None])
+            self.assertEqual([r[0] for r in db.execute("SELECT report_version FROM task_reports ORDER BY report_version")], [1, 2])
+            self.assertEqual(db.execute("SELECT count(*) FROM tasks WHERE parent_id IS NOT NULL").fetchone()[0], 1)
+            rows = db.execute("SELECT payload_json FROM task_events WHERE task_id=? ORDER BY version", (before["id"],))
+            self.assertEqual([json.loads(r[0]) for r in rows], before["events"])
+        with app.test_client() as client:
+            with client.session_transaction() as session:
+                session.update(user_id="human", role="admin")
+            self.assertEqual(client.get("/api/tasks/" + before["id"]).json["data"], before)
+            self.assertEqual(client.get(self.path).json["data"]["pending"], self.t["pending"])
+
+    def test_restore_rejects_shifted_event_numbers(self):
+        self.start()
+        path = self.legacy_snapshot()
+        with closing(connect(path)) as db, db:
+            db.execute("UPDATE task_events SET version=version+10")
+        self.assertFalse(_prepare_snapshot(path))
+        with closing(connect(path)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 5)
+
+    def test_invalid_history_rolls_back_schema_and_task(self):
+        self.start()
+        with closing(connect(self.legacy_snapshot())) as db:
+            with db:
+                db.execute("DELETE FROM task_events WHERE version=1")
+            with self.assertRaises(RuntimeError):
+                migrate(db)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 5)
+            self.assertNotIn("state", [r[1] for r in db.execute("PRAGMA table_xinfo(tasks)")])
+            self.assertEqual(json.loads(db.execute("SELECT payload_json FROM tasks").fetchone()[0]), self.t)
+
+        with closing(connect(self.cfg.DB_FILE)) as db, db:
+            db.execute("""CREATE TRIGGER fail_event BEFORE INSERT ON task_events BEGIN
+                          SELECT RAISE(ABORT,'test rollback'); END""")
+        from server.mypm.tasks.service import mutate
+        with self.assertRaises(sqlite3.IntegrityError):
+            mutate(self.cfg.DB_FILE, self.t["id"], dict(**self.assignment, action="step",
+                   version=self.t["version"], detail="rollback"), "worker")
+        result = self.owner.get(self.path).json["data"]
+        self.assertEqual(result["version"], self.t["version"])
+        self.assertEqual(len(result["events"]), self.t["version"])

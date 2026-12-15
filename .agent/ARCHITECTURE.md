@@ -4,7 +4,8 @@
 
 ```text
 Web UI / Agent Client
-  -> Flask Blueprints (server/mypm/api/*)
+  -> Task API (server/mypm/tasks) -> workflow + repository -> SQLite
+  or Flask Blueprints (server/mypm/api/*)
   -> Services (server/mypm/services/*)
   -> Stores (server/mypm/storage/*)
   -> SQLite (data/pm.db)
@@ -15,9 +16,11 @@ Web UI / Agent Client
 - `server/mypm/api/projects.py`: project CRUD, optimistic concurrency check
 - `server/mypm/api/agent.py`: run/event/action endpoints for auditable agent workflows
 - `server/mypm/services/project_service.py`: project mutation and validation orchestration
-- `server/mypm/services/agent_service.py`: run/event/action business logic
-- `server/mypm/storage/sqlite_store.py`: persistence and indexed query paths
-- `frontend/src/stores/*`: UI state management for projects and agent timelines
+- `server/mypm/services/agent_service.py` manages Agent runs
+- `server/mypm/services/project_actions.py` applies project actions and records their events
+- `server/mypm/storage/`: persistence and indexed query paths
+- `frontend/src/features/tasks/`: default task center, approvals and reports
+- `frontend/src/features/projects/`: project store, detail and activity timeline
 
 ## Data flow
 
@@ -36,6 +39,8 @@ Web UI / Agent Client
 4. Agent finalizes run and writes local sync state.
 
 ## Key invariants
+
+- Check `tasks/workflow.py` for task permissions and transitions. A snapshot update and its event share one transaction and version. The external host executes handoffs.
 
 - Project writes in shared contexts use `ifUpdatedAt` for optimistic locking.
 - `agent_events` are append-only; audit history is never rewritten.

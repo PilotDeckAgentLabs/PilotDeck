@@ -1,11 +1,9 @@
 # -*- coding: utf-8 -*-
 """Project business logic service."""
 
-from datetime import datetime
 from typing import Dict, List, Optional, Tuple
-import uuid
 
-from ..domain.models import Project, project_get_tags
+from ..domain.models import Project
 from ..domain.errors import ProjectNotFoundError, ValidationError, ConcurrencyConflictError
 from ..storage import ProjectsStore
 

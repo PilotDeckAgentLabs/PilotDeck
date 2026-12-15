@@ -19,92 +19,28 @@ This document describes the frontend architecture for developers working on the 
 
 ## Directory Structure
 
-```
-frontend/src/
-├── api/
-│   ├── client.ts          # API client functions
-│   └── types.ts           # TypeScript type definitions (Project, AgentRun, AgentEvent, etc.)
-├── components/
-│   ├── timeline/          # Timeline component system (new)
-│   │   ├── AgentTimeline.vue    # Main timeline container with search/filter
-│   │   ├── TimelineItem.vue     # Individual timeline item (Run/Event)
-│   │   └── DataViewer.vue       # Recursive JSON viewer with syntax highlighting
-│   ├── ProjectCard.vue          # Project card in grid/list view
-│   ├── ProjectDetailModal.vue   # Project details with tabs (details + timeline)
-│   ├── ProjectFormModal.vue     # Create/Edit project form
-│   ├── StatsModal.vue           # Statistics dashboard
-│   ├── OpsModal.vue             # Admin operations (backup/restore/deploy)
-│   ├── TheHeader.vue            # App header with theme toggle
-│   ├── TheFilters.vue           # Project filters (status/priority/search)
-│   └── Toast.vue                # Toast notifications
-├── composables/
-│   └── theme.ts           # Dark/Light theme management
-├── pages/
-│   ├── ProjectsPage.vue   # Main projects dashboard (authenticated)
-│   └── LoginPage.vue      # Login page
-├── router/
-│   └── index.ts           # Vue Router configuration with auth guards
-├── stores/
-│   ├── projects.ts        # Projects state management (Pinia)
-│   ├── agent.ts           # Agent runs/events state management (Pinia)
-│   └── auth.ts            # Authentication state management (Pinia)
-├── styles/
-│   ├── tokens.css         # Design system tokens (colors, spacing, shadows)
-│   └── base.css           # Global base styles
-├── App.vue                # Root component
-├── main.ts                # Application entry point
-└── vite-env.d.ts          # Vite TypeScript declarations
+```text
+src/
+  features/tasks/       model, API, board, filters, forms, timeline and reports
+  features/projects/    model, API, store, project views and timeline/
+  api/                  shared HTTP, auth, operations, priority and response types
+  components/           shared UI and operations
+  composables/          theme and notifications
+  pages/                login
+  router/               lazy feature routes and session guards
+  stores/               authentication
+  styles/               global styles and tokens
 ```
 
----
+## Routing and state
 
-## State Management (Pinia Stores)
+- `/` redirects to `/tasks`. `useTaskBoard` synchronizes the optional `project` and `task` query parameters with the selected scope and detail. Visible pages refresh the board every 20 seconds. Version checks avoid downloading unchanged evidence. `useTaskFilters` owns search, sorting and recommendation. Display sorting leaves recommendations in the priority and FIFO order returned by the server.
+- `/projects` uses `features/projects/store.ts` for project data, filters and ordering. `features/projects/finances.ts` handles legacy order fields and computes the same totals for display and saving. The detail modal fetches its own timeline. `TimelineEntry.kind` distinguishes runs from events while preserving each event's original `type`.
+- `/login` is public. `stores/auth.ts` stores the session user. Non-admin users land on `/projects` and have no task controls. Authentication requests live in `api/auth.ts`.
 
-### `stores/projects.ts`
-- **State**: projects list, loading state, error handling
-- **Getters**: filtered projects, project by ID
-- **Actions**:
-  - `fetchProjects()`: Load all projects
-  - `createProject(data)`: Create new project
-  - `updateProject(id, data)`: Update existing project
-  - `deleteProject(id)`: Delete project
-  - `reorderProjects(order)`: Persist manual sort order
-  - `batchUpdate(updates)`: Batch update multiple projects
+## Task components
 
-### `stores/agent.ts`
-- **State**: runs, events, loading state, error handling
-- **Getters**: 
-  - `runsByProject(projectId)`: Filter runs by project
-  - `eventsByProject(projectId)`: Filter events by project
-  - `eventsByRun(runId)`: Filter events by run
-  - `runById(runId)`: Get run by ID
-- **Actions**:
-  - `fetchRuns(projectId?)`: Load agent runs
-  - `fetchEvents(projectId?, runId?)`: Load agent events
-  - `fetchProjectTimeline(projectId)`: Load both runs and events for a project
-
-### `stores/auth.ts`
-- **State**: user, isAuthenticated, isLoading
-- **Actions**:
-  - `login(username, password)`: Authenticate user
-  - `logout()`: Clear session
-  - `setUser(user)`: Update user state
-  - `setLoading(loading)`: Update loading state
-
----
-
-## Routing & Navigation
-
-**Routes**:
-- `/` (ProjectsPage) - Requires authentication
-- `/login` (LoginPage) - Public route
-  
-**Navigation Guards**:
-- Auto-redirect to `/login` if unauthenticated
-- Auto-redirect to `/` if authenticated user visits `/login`
-- Server auth check on first load
-
----
+`TasksPage` displays `TaskSummary` rows and opens `TaskDetail`. The detail includes a snapshot, ordered events and server-provided `availableActions`. `TaskActions` renders fields for those actions, `TaskTimeline` shows receipts and `TaskReport` renders report revisions and evidence.
 
 ## Component Architecture
 
@@ -153,8 +89,8 @@ frontend/src/
 - **ProjectCard.vue**: Displays project summary with status, priority, progress, cost/revenue
 - **ProjectDetailModal.vue**: Tabbed modal (Details + Agent Timeline)
 - **ProjectFormModal.vue**: Form for creating/editing projects with validation
-- **TheHeader.vue**: App-wide header with theme toggle, ops button, user menu
-- **TheFilters.vue**: Filter projects by status, priority, category, search query
+- **ProjectHeader.vue**: Project header with theme toggle, ops button, user menu
+- **ProjectFiltersBar.vue**: Filter projects by status, priority, category, search query
 
 **For detailed component documentation**, see [COMPONENTS.md](./COMPONENTS.md)
 
@@ -211,10 +147,10 @@ Build output is served by Flask at `/` when `frontend/dist/` exists.
 
 ## API Integration
 
-Frontend communicates with backend via `src/api/client.ts`:
+Feature clients use `src/api/http.ts`.
 - Base URL: `/api`
 - Session-based auth (cookies)
-- TypeScript types in `src/api/types.ts`
+- Feature types in each `model.ts` and shared types in `src/api/types.ts`
 - Error handling with toast notifications
 
 **For complete API documentation**, see [../../server/docs/API_REFERENCE.md](../../server/docs/API_REFERENCE.md)

@@ -2,6 +2,20 @@
 
 PilotDeck uses an embedded SQLite database as the runtime source of truth.
 
+## Task storage and upgrades
+
+Use SQLite 3.31 or newer with JSON functions enabled. Verify the SQLite library linked to the Python interpreter that runs the server. Back up the live database using the snapshot procedure below before starting the upgraded server. Keep the original snapshot for rollback. An older server refuses a newer schema.
+
+Startup applies migrations through `PRAGMA user_version = 6`. Version 6 keeps v5 task and event JSON intact. Virtual columns expose queue, assignment, approval and report fields for SQL queries. Unique indexes prevent two decisions per request or two reports with the same revision within a task. Foreign keys protect projects and parent tasks. A missing reference or inconsistent event sequence aborts the v6 migration.
+
+```sql
+SELECT state, count(*) FROM tasks GROUP BY state;
+SELECT task_id, kind, requested_at FROM task_approvals WHERE decision IS NULL;
+SELECT task_id, report_version, occurred_at FROM task_reports ORDER BY task_id, report_version;
+```
+
+The approval and report views derive from `task_events`. Use the task API to write a snapshot and its event in one transaction.
+
 ## Files
 
 - Primary DB: `data/pm.db`
@@ -73,6 +87,7 @@ The recommended approach is to use a pre-signed URL from your object storage.
 
 The server will:
 
+- Check integrity, migrate the uploaded temporary copy and check its foreign keys before replacement
 - Save the previous DB as `pm.db.bak.<timestamp>`
 - Replace `pm.db` atomically
 

@@ -3,18 +3,17 @@
 
 Notes:
 - This project no longer treats ./data as a git-managed repository.
-- Backup/restore endpoints are kept as placeholders for future object storage integration.
+- Uploaded snapshots are validated and migrated before the active file is replaced.
 """
 
 import os
-import subprocess
 import sqlite3
 import tempfile
 import threading
-import shutil
 from datetime import datetime
 from flask import Blueprint, jsonify, request, current_app, send_file, after_this_request
 
+from ..storage.sqlite_db import migrate
 from ..domain.auth import require_admin
 from ..storage.common import read_last_lines
 
@@ -45,12 +44,20 @@ def _now_utc_compact() -> str:
     return datetime.utcnow().strftime('%Y%m%dT%H%M%SZ')
 
 
-def _sqlite_integrity_ok(path: str) -> bool:
+def _prepare_snapshot(path: str) -> bool:
     try:
         conn = sqlite3.connect(path, timeout=5.0)
+        conn.row_factory = sqlite3.Row
         try:
             row = conn.execute('PRAGMA integrity_check;').fetchone()
-            return bool(row and str(row[0]) == 'ok')
+            if not row or row[0] != "ok" or not conn.execute("PRAGMA user_version").fetchone()[0]:
+                return False
+            conn.execute("PRAGMA foreign_keys=ON")
+            migrate(conn)
+            conn.execute("SELECT id FROM projects LIMIT 0")
+            conn.execute("SELECT state,version FROM tasks LIMIT 0")
+            conn.execute("SELECT action FROM task_events LIMIT 0")
+            return not conn.execute("PRAGMA foreign_key_check").fetchone()
         finally:
             conn.close()
     except Exception:
@@ -156,10 +163,10 @@ def admin_restore_from_upload():
         }), 400
 
     try:
-        if not _sqlite_integrity_ok(tmp_path):
+        if not _prepare_snapshot(tmp_path):
             return jsonify({
                 "success": False,
-                "error": "Invalid SQLite backup (integrity_check failed)",
+                "error": "Invalid or incompatible PilotDeck backup",
             }), 400
 
         with _restore_lock:

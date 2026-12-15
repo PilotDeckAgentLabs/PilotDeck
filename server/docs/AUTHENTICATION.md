@@ -46,7 +46,7 @@
    - 错误提示
    - 加载状态
 
-3. **API 客户端** (`frontend/src/api/client.ts`)
+3. **API 客户端** (`frontend/src/api/auth.ts` 与 `frontend/src/api/http.ts`)
    - `login()` - 登录
    - `checkAuth()` - 检查登录状态
    - `logout()` - 退出登录
@@ -56,8 +56,9 @@
    - 未登录用户自动跳转到登录页
    - 已登录用户访问登录页自动跳转到首页
    - 页面刷新时自动检查登录状态
+   - 管理员默认进入任务中心，其他已登录用户进入项目页。任务 API 独立校验角色。
 
-5. **Header 组件** (`frontend/src/components/TheHeader.vue`)
+5. **Header 组件** (`frontend/src/features/projects/ProjectHeader.vue`)
    - 显示当前登录用户名
    - 退出登录按钮
 

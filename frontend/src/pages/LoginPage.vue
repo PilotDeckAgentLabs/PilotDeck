@@ -60,7 +60,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import { login } from '../api/client'
+import { login } from '../api/auth'
 import { useToast } from '../composables/useToast'
 
 const router = useRouter()

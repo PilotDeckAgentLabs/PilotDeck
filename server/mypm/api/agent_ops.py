@@ -1,17 +1,11 @@
 # -*- coding: utf-8 -*-
 """Agent profiles/capabilities and token usage APIs."""
 
+from ..domain.auth import require_agent
 from flask import Blueprint, jsonify, request, current_app
 
 
 bp = Blueprint('agent_ops_api', __name__)
-
-
-def _require_agent():
-    fn = current_app.extensions.get('require_agent')
-    if not fn:
-        return True, None
-    return fn()
 
 
 def _stores():
@@ -31,161 +25,49 @@ def _to_bool(v):
     return None
 
 
-@bp.route('/profiles', methods=['GET'])
-def list_agent_profiles():
-    try:
-        enabled = _to_bool(request.args.get('enabled'))
-        store = _stores().get('agent_profiles_store')
-        items = store.list(enabled=enabled) if store else []
-        return jsonify({"success": True, "data": items, "total": len(items)})
-    except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
+def register_directory(path: str, store_key: str, label: str):
+    """Expose the same CRUD contract for both types of agent metadata."""
+    def collection():
+        store = _stores()[store_key]
+        if request.method in {"GET", "HEAD"}:
+            items = store.list(enabled=_to_bool(request.args.get("enabled")))
+            return jsonify(success=True, data=items, total=len(items))
+        ok, err = require_agent()
+        if not ok:
+            return err
+        item = store.create(request.get_json(silent=True) or {})
+        return jsonify(success=True, data=item), 201
+
+    def resource(key):
+        store = _stores()[store_key]
+        if request.method in {"GET", "HEAD"}:
+            item = store.get(key)
+        else:
+            ok, err = require_agent()
+            if not ok:
+                return err
+            try:
+                if request.method == "DELETE":
+                    store.delete(key)
+                    return jsonify(success=True, message=f"{label} deleted: {key}")
+                item = store.patch(key, request.get_json(silent=True) or {})
+            except KeyError:
+                item = None
+        if item is None:
+            return jsonify(success=False, error=f"{label} not found: {key}"), 404
+        return jsonify(success=True, data=item)
+
+    bp.add_url_rule(path, store_key, collection, methods=["GET", "POST"])
+    bp.add_url_rule(path + "/<key>", store_key + "_item", resource, methods=["GET", "PATCH", "DELETE"])
 
 
-@bp.route('/profiles', methods=['POST'])
-def create_agent_profile():
-    ok, err = _require_agent()
-    if not ok:
-        return err
-    try:
-        store = _stores().get('agent_profiles_store')
-        if not store:
-            return jsonify({"success": False, "error": "stores not configured"}), 500
-        body = request.get_json(silent=True) or {}
-        item = store.create(body)
-        return jsonify({"success": True, "data": item}), 201
-    except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
-
-
-@bp.route('/profiles/<profile_id>', methods=['GET'])
-def get_agent_profile(profile_id: str):
-    try:
-        store = _stores().get('agent_profiles_store')
-        if not store:
-            return jsonify({"success": False, "error": "stores not configured"}), 500
-        item = store.get(profile_id)
-        if not item:
-            return jsonify({"success": False, "error": f"Agent profile not found: {profile_id}"}), 404
-        return jsonify({"success": True, "data": item})
-    except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
-
-
-@bp.route('/profiles/<profile_id>', methods=['PATCH'])
-def patch_agent_profile(profile_id: str):
-    ok, err = _require_agent()
-    if not ok:
-        return err
-    try:
-        store = _stores().get('agent_profiles_store')
-        if not store:
-            return jsonify({"success": False, "error": "stores not configured"}), 500
-        body = request.get_json(silent=True) or {}
-        item = store.patch(profile_id, body)
-        return jsonify({"success": True, "data": item})
-    except KeyError:
-        return jsonify({"success": False, "error": f"Agent profile not found: {profile_id}"}), 404
-    except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
-
-
-@bp.route('/profiles/<profile_id>', methods=['DELETE'])
-def delete_agent_profile(profile_id: str):
-    ok, err = _require_agent()
-    if not ok:
-        return err
-    try:
-        store = _stores().get('agent_profiles_store')
-        if not store:
-            return jsonify({"success": False, "error": "stores not configured"}), 500
-        store.delete(profile_id)
-        return jsonify({"success": True, "message": f"Agent profile deleted: {profile_id}"})
-    except KeyError:
-        return jsonify({"success": False, "error": f"Agent profile not found: {profile_id}"}), 404
-    except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
-
-
-@bp.route('/capabilities', methods=['GET'])
-def list_capabilities():
-    try:
-        enabled = _to_bool(request.args.get('enabled'))
-        store = _stores().get('agent_capabilities_store')
-        items = store.list(enabled=enabled) if store else []
-        return jsonify({"success": True, "data": items, "total": len(items)})
-    except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
-
-
-@bp.route('/capabilities', methods=['POST'])
-def create_capability():
-    ok, err = _require_agent()
-    if not ok:
-        return err
-    try:
-        store = _stores().get('agent_capabilities_store')
-        if not store:
-            return jsonify({"success": False, "error": "stores not configured"}), 500
-        body = request.get_json(silent=True) or {}
-        item = store.create(body)
-        return jsonify({"success": True, "data": item}), 201
-    except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
-
-
-@bp.route('/capabilities/<capability_id>', methods=['GET'])
-def get_capability(capability_id: str):
-    try:
-        store = _stores().get('agent_capabilities_store')
-        if not store:
-            return jsonify({"success": False, "error": "stores not configured"}), 500
-        item = store.get(capability_id)
-        if not item:
-            return jsonify({"success": False, "error": f"Capability not found: {capability_id}"}), 404
-        return jsonify({"success": True, "data": item})
-    except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
-
-
-@bp.route('/capabilities/<capability_id>', methods=['PATCH'])
-def patch_capability(capability_id: str):
-    ok, err = _require_agent()
-    if not ok:
-        return err
-    try:
-        store = _stores().get('agent_capabilities_store')
-        if not store:
-            return jsonify({"success": False, "error": "stores not configured"}), 500
-        body = request.get_json(silent=True) or {}
-        item = store.patch(capability_id, body)
-        return jsonify({"success": True, "data": item})
-    except KeyError:
-        return jsonify({"success": False, "error": f"Capability not found: {capability_id}"}), 404
-    except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
-
-
-@bp.route('/capabilities/<capability_id>', methods=['DELETE'])
-def delete_capability(capability_id: str):
-    ok, err = _require_agent()
-    if not ok:
-        return err
-    try:
-        store = _stores().get('agent_capabilities_store')
-        if not store:
-            return jsonify({"success": False, "error": "stores not configured"}), 500
-        store.delete(capability_id)
-        return jsonify({"success": True, "message": f"Capability deleted: {capability_id}"})
-    except KeyError:
-        return jsonify({"success": False, "error": f"Capability not found: {capability_id}"}), 404
-    except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
+register_directory("/profiles", "agent_profiles_store", "Agent profile")
+register_directory("/capabilities", "agent_capabilities_store", "Capability")
 
 
 @bp.route('/usage', methods=['POST'])
 def ingest_usage():
-    ok, err = _require_agent()
+    ok, err = require_agent()
     if not ok:
         return err
     try:

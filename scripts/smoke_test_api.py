@@ -12,8 +12,9 @@ if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
 
-from server.mypm.app import create_app
-from server.mypm.config import Config
+# Direct script execution also needs the repository root on sys.path.
+from server.mypm.app import create_app  # noqa: E402
+from server.mypm.config import Config  # noqa: E402
 
 
 class SmokeTestAPI(unittest.TestCase):
@@ -101,6 +102,80 @@ class SmokeTestAPI(unittest.TestCase):
         r0b = body2['data']['results'][0]
         self.assertTrue(r0b.get('success'), r0b)
         self.assertEqual(r0b.get('message'), 'action exists')
+
+    def test_agent_actions_record_only_and_partial_success(self):
+        project = self._create_project()
+        project_id = project["id"]
+        actions = [
+            {"type": "set_status", "params": {"status": "paused"}, "recordOnly": True},
+            {"type": "set_priority", "params": {"priority": "high"}},
+            {"type": "set_progress", "params": {"progress": 110}},
+            {"type": "bump_progress", "params": {"delta": -120}},
+            {"type": "add_tag", "params": {"tag": " docs "}},
+            {"type": "add_tag", "params": {"tag": "docs"}},
+            {"type": "remove_tag", "params": {"tag": "docs"}},
+            {"type": "append_note", "params": {"note": " logged "}},
+            {"type": "append_note", "params": {"note": "saved", "alsoWriteToProjectNotes": True}},
+            {"type": "set_progress", "params": {"progress": "invalid"}},
+            {"type": "bump_progress", "params": {"delta": "bad"}},
+            {"type": "add_tag", "params": {}},
+            {"type": "set_status", "params": {"status": "unknown"}},
+            {"type": "set_priority", "params": {"priority": "unknown"}},
+            {"type": "append_note", "params": {}},
+            {"type": "unknown"},
+            {"type": "set_status", "ifUpdatedAt": "stale"},
+            {"type": "set_status", "projectId": "missing"},
+        ]
+        response = self.client.post("/api/agent/actions", json={
+            "projectId": project_id, "agentId": "editor", "actions": actions,
+        })
+        self.assertEqual(response.status_code, 200)
+        results = response.json["data"]["results"]
+        self.assertEqual([r["status"] for r in results], [200] * 10 + [400] * 6 + [409, 404])
+        self.assertEqual([r["changed"] for r in results[:10]],
+                         [False, True, True, True, True, False, True, False, True, False])
+        self.assertEqual(results[0]["event"]["data"]["after"]["status"], "paused")
+        self.assertEqual(results[0]["project"]["status"], project["status"])
+        self.assertEqual(results[2]["project"]["progress"], 100)
+        self.assertEqual(results[3]["event"]["message"], "bump progress -120 -> 0%")
+        self.assertEqual(results[4]["event"]["data"]["before"]["tags"], [])
+        self.assertEqual(results[4]["event"]["data"]["after"]["tags"], ["docs"])
+        self.assertEqual(results[6]["project"]["tags"], [])
+        self.assertEqual(results[7]["event"]["message"], "logged")
+        self.assertTrue(results[8]["project"]["notes"].endswith("(editor) saved"))
+        self.assertEqual([r["error"] for r in results[10:16]], [
+            "delta must be an integer", "tag is required", "invalid status: unknown",
+            "invalid priority: unknown", "note is required", "unknown action type: unknown",
+        ])
+
+    def test_project_batch_savepoints_and_patch_compatibility(self):
+        project = self._create_project()
+        project_id = project["id"]
+        ops = [
+            {"id": project_id, "opId": "missing", "patch": None},
+            {"id": "missing", "patch": {}},
+            {"id": project_id, "ifUpdatedAt": "stale", "patch": {"progress": 42}},
+            {"id": project_id, "ifUpdatedAt": project["updatedAt"], "patch": {
+                "id": "other", "createdAt": "other", "ifUpdatedAt": "nested",
+                "status": "paused", "category": "docs", "priority": "urgent",
+                "progress": 12, "budget": 45, "actualCost": 17,
+            }},
+        ]
+        response = self.client.post("/api/projects/batch", json={"ops": ops})
+        self.assertEqual(response.status_code, 200)
+        results = response.json["data"]["results"]
+        self.assertEqual([r["status"] for r in results], [400, 404, 409, 200])
+        saved = self.client.get(f"/api/projects/{project_id}").json["data"]
+        self.assertEqual(saved, results[-1]["data"])
+        self.assertEqual(saved["createdAt"], project["createdAt"])
+        self.assertEqual(saved["id"], project_id)
+        self.assertEqual(saved["ifUpdatedAt"], "nested")
+        self.assertEqual((saved["budget"], saved["actualCost"]), (45, 17))
+        updated = self.client.patch(f"/api/projects/{project_id}", json={
+            "ifUpdatedAt": saved["updatedAt"], "progress": 20, "id": "other",
+        }).json["data"]
+        self.assertEqual(updated["ifUpdatedAt"], "nested")
+        self.assertEqual(updated["progress"], 20)
 
     def test_agent_profiles_and_token_usage_stats(self):
         # Agent profile CRUD-lite

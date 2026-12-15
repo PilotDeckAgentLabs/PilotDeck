@@ -30,6 +30,18 @@ If `PM_AGENT_TOKEN` is not configured, agent endpoints are open.
 
 ---
 
+## Task API
+
+Task endpoints require an admin session (owner), a configured supervisor token or a distinct worker token. Both tokens use `X-PM-Agent-Token`. An unset token does not grant task access. The shared worker credential is intended for trusted sessions. See [Skill command examples](../../pilotdeck-skill/references/tasks.md).
+
+| Method and path | Behavior |
+| --- | --- |
+| `GET /api/tasks/board` | Owner or supervisor. Returns `data.projects` (ID and name) and `data.tasks` (summaries). Optional `projectId` and `state` filters. |
+| `GET /api/tasks` | Snapshots. Workers must supply `projectId` and `sessionId` and receive only active assignments. |
+| `POST /api/tasks` | Owner or supervisor. Create an item with `title` and `goal`. Omit `projectId` to request routing. |
+| `GET /api/tasks/<id>` | Snapshot, ordered `events` and role-specific `availableActions`. Workers must supply matching project and session parameters. |
+| `POST /api/tasks/<id>/actions` | Submit `action`, current `version` and action fields. Execution receipts require matching project and session. Only the owner can route or decide approvals. Reload on HTTP 409. |
+
 ## API Endpoints Overview
 
 | Category | Endpoint | Method | Auth |
@@ -45,9 +57,9 @@ If `PM_AGENT_TOKEN` is not configured, agent endpoints are open.
 | **Projects** | `/api/projects/batch` | POST | Session |
 | **Stats** | `/api/stats` | GET | Session |
 | **Stats** | `/api/stats/tokens` | GET | Session |
-| **Agent** | `/api/agent/runs` | GET/POST | Agent Token |
+| **Agent** | `/api/agent/runs` | GET/POST | Agent Token or session for GET only |
 | **Agent** | `/api/agent/runs/<id>` | GET/PATCH | Agent Token |
-| **Agent** | `/api/agent/events` | GET/POST | Agent Token |
+| **Agent** | `/api/agent/events` | GET/POST | Agent Token or session for GET only |
 | **Agent** | `/api/agent/actions` | POST | Agent Token |
 | **Agent Ops** | `/api/agent/profiles` | GET/POST | Session |
 | **Agent Ops** | `/api/agent/capabilities` | GET/POST | Session |

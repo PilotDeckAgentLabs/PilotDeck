@@ -1,0 +1,25 @@
+<script setup lang="ts">
+import { useRouter } from 'vue-router'
+import { logout } from '../api/auth'
+import { useAuthStore } from '../stores/auth'
+import { useToast } from '../composables/useToast'
+
+const auth = useAuthStore()
+const router = useRouter()
+const toast = useToast()
+
+async function signOut() {
+  try {
+    await logout()
+    auth.setUser(null)
+    await router.replace('/login')
+    toast.success('已退出登录')
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : '退出失败')
+  }
+}
+</script>
+
+<template>
+  <button type="button" @click="signOut" title="退出登录">退出</button>
+</template>

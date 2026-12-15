@@ -60,25 +60,67 @@ def seed():
     return project
 
 
+def check_order_compatibility(page, project):
+    page.get_by_text("财务记录", exact=True).click()
+    assert page.locator(".order-title").all_text_contents() == ["历史收入", "历史成本"]
+    totals = page.locator(".orders-summary .summary-value").all_text_contents()
+    assert [value.strip() for value in totals] == ["2", "¥30", "¥12", "¥18"], totals
+    page.get_by_role("button", name="新增记录").click()
+    page.locator("#orderTitle").fill("新增支出")
+    page.locator("#orderType").select_option("expense")
+    page.locator("#orderAmount").fill("2.5")
+    with page.expect_response(lambda r: r.url.endswith("/api/projects/" + project)
+                              and r.request.method == "PUT") as saved:
+        page.get_by_role("button", name="保存记录").click()
+    assert saved.value.ok
+    payload = saved.value.request.post_data_json
+    assert payload["cost"]["total"] == 14.5 and payload["revenue"]["total"] == 30
+    assert [order["kind"] for order in payload["orders"]] == ["expense", "income", "expense"]
+    page.locator(".orders-summary").get_by_text("¥15.5", exact=True).wait_for()
+
+
 def inspect(page, base, project, output):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(5000)
     page.goto(base)
+    page.wait_for_url(base + "/tasks")
+    page.locator(".task-row").nth(5).wait_for()
+    page.get_by_role("link", name="项目", exact=True).click()
+    page.wait_for_url(base + "/projects")
     page.locator(f'[data-project-id="{project}"]').first.click()
+    check_order_compatibility(page, project)
+    page.get_by_text("Agent 时间线", exact=True).click()
+    page.locator(".agent-timeline").get_by_text("样本整理完成", exact=True).wait_for()
     page.get_by_text("项目任务", exact=True).click()
-    page.locator(".task-row").first.wait_for()
+    page.locator(".task-row").nth(3).wait_for()
     assert page.locator(".task-row").count() == 4
     page.get_by_label("项目筛选").select_option("")
     page.locator(".task-row").nth(5).wait_for()
     page.mouse.move(1, 1)
+    if output:
+        page.locator(".toast.show").wait_for(state="hidden")
     for width in (1366, 390, 768):
         page.set_viewport_size(dict(width=width, height=940))
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
         if output:
-            page.screenshot(path=output / f"pilotdeck-{width}.png", full_page=True)
+            page.screenshot(path=output / f"pilotdeck-{width}.png", full_page=True, animations="disabled")
     page.set_viewport_size(dict(width=1366, height=940))
+    page.get_by_label("按阶段筛选").select_option("todo")
+    assert page.locator(".task-row").count() == 2
+    page.get_by_label("排序").select_option("new")
+    assert "更新每周通讯" in page.locator(".task-row").first.inner_text()
+    assert page.locator(".spotlight h2").inner_text() == "整理下期访谈提纲"
+    page.get_by_label("排序").select_option("old")
+    assert "整理下期访谈提纲" in page.locator(".task-row").first.inner_text()
+    page.get_by_label("按阶段筛选").select_option("")
+    page.get_by_label("排序").select_option("updated")
+    assert "本周读者反馈分析" in page.locator(".task-row").first.inner_text()
+    page.get_by_label("搜索").fill("社区答疑")
+    assert page.locator(".task-row").count() == 1
+    page.get_by_label("搜索").fill("")
     page.get_by_label("排序").select_option("priority")
+    assert "导出后台阅读数据" in page.locator(".task-row").first.inner_text()
     page.locator("nav button").nth(2).click()
     page.locator(".task-row").first.click()
     page.locator(".controls button").first.click()
@@ -87,10 +129,16 @@ def inspect(page, base, project, output):
     page.locator("nav button").last.click()
     page.locator(".task-row").first.click()
     page.locator("figure progress").nth(2).wait_for()
+    details = []
+    page.on("request", lambda r: details.append(r.url) if "/api/tasks/" in r.url and "/board" not in r.url else None)
+    with page.expect_response(lambda r: "/api/tasks/board" in r.url):
+        page.get_by_role("button", name="刷新", exact=True).click()
+    page.locator("figure progress").nth(2).wait_for()
+    assert not details, "Unchanged report downloaded twice"
     page.mouse.move(1, 1)
     page.locator(".toast.show").wait_for(state="hidden")
     if output:
-        page.screenshot(path=output / "pilotdeck-report.png", full_page=True)
+        page.screenshot(path=output / "pilotdeck-report.png", full_page=True, animations="disabled")
         page.pdf(path=output / "pilotdeck-report.pdf", format="A4")
     page.set_viewport_size(dict(width=390, height=920))
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
@@ -105,6 +153,8 @@ def inspect(page, base, project, output):
     page.locator("article form select").select_option(project)
     page.locator("article form .primary").click()
     page.locator("article .todo").wait_for()
+    page.get_by_role("button", name="退出", exact=True).click()
+    page.wait_for_url(base + "/login")
     assert not errors, errors
 
 
@@ -126,12 +176,31 @@ def run():
                 browser = pw.chromium.launch(channel="msedge", headless=True)
                 page = browser.new_page()
                 with app.test_client() as owner:
+                    event = owner.post("/api/agent/events", headers={"X-PM-Agent-Token": "demo-lead"},
+                                       json={"projectId": project, "type": "milestone", "title": "样本整理完成"})
+                    assert event.status_code == 201
                     with owner.session_transaction() as session:
                         session.update(user_id="demo", username="Demo", role="admin")
+                    orders = [
+                        dict(id="one", title="历史成本", amount=0, cost=12, createdAt="2025-04-01"),
+                        dict(id="two", title="历史收入", amount=30, cost=5, createdAt="2025-04-02"),
+                    ]
+                    assert owner.patch(f"/api/projects/{project}", json={"orders": orders}).status_code == 200
                     # The signed test session exists only for this temporary app.
                     name = app.config["SESSION_COOKIE_NAME"]
                     page.context.add_cookies([dict(name=name, value=owner.get_cookie(name).value, url=base)])
                 inspect(page, base, project, output)
+                with app.test_client() as member:
+                    with member.session_transaction() as session:
+                        session.update(user_id="member", username="Member", role="user")
+                    assert member.get("/api/tasks/board").status_code == 401
+                    page.context.add_cookies([dict(name=name, value=member.get_cookie(name).value, url=base)])
+                page.goto(base)
+                page.wait_for_url(base + "/projects")
+                page.locator(f'[data-project-id="{project}"]').first.click()
+                page.get_by_text("Agent 时间线", exact=True).wait_for()
+                assert not page.get_by_text("任务中心", exact=True).count()
+                assert not page.get_by_text("项目任务", exact=True).count()
                 browser.close()
         finally:
             server.shutdown()

@@ -2,26 +2,55 @@
 
 本文档用于项目 Owner（工程师）快速理解当前工程的模块划分与职责边界。以“功能是什么”为主，必要处简要说明实现方式。
 
-## 概览
+## 任务与项目
 
-PilotDeck 是可自托管的轻量项目管理与 Agent 协作控制台。
+PilotDeck 以任务为执行和验收单位。管理员登录后默认进入跨项目任务中心 `/tasks`，也可从 `/projects` 的项目详情进入 `/tasks?project=<id>`。两种入口共用任务 ID、审批决定和报告历史，`task` 查询参数定位具体任务。
 
-- 运行时存储：SQLite（`data/pm.db`），WAL 模式
-- 后端：Flask API（app factory + blueprints）
-- UI：
-  - Vue UI：`frontend/` 构建后产物 `frontend/dist/`，路径 `/`（需要构建）
-- Agent 集成：runs/events/actions，用于 Agent 写回进度并形成可审计轨迹
-- 运维：管理员备份导出/恢复；可选部署触发；可选 systemd 定时快照
+- **任务**保存来源、目标、验收条件、优先级和版本。`projectId` 为空时进入 `unrouted`，由 Owner 确认归属后才能委派。`parentId` 串联同项目下由已完成任务派生的后续工作。
+- **项目**保存长期上下文和项目进度。`projectId` 关联 PilotDeck 项目，`codexProjectId`、`workspace`、`sessionId` 和 `agent` 描述外部执行环境。任务完成不自动改写项目进度。
+- **主管**通过 Skill 在本地扫描清单，登记任务，安排交接，核验交付并形成报告。**项目会话**在宿主中执行，按任务回报。**Owner** 决定归属与审批。登记委派、暂停或审批不会控制外部进程。
+- **审批与报告**随任务事件追加。当前请求保存在 `pending`，全局队列从任务摘要提取。执行方提交 `Delivery` 后进入验收，主管核验后生成 `Report`。报告修订追加版本，保留原交付和历次结论。
+
+```text
+待归属 → 待委派 → 待领取 → 执行中 → 待验收 → 已完成
+                         ├→ 待审批 → 通过后重新领取
+                         └→ 已暂停 → 重新委派
+```
+
+驳回、召回和退回验收均进入暂停。完整转换以 [workflow.py](../server/mypm/tasks/workflow.py) 为准。详情返回当前角色的 `availableActions`，服务端对每次写入重新校验权限、阶段、任务版本和适用的会话或审批编号。版本冲突返回 HTTP 409，客户端应重新读取任务。
 
 ## 目录结构
 
-- `server/`
-  - `server/main.py`：服务入口（读取环境变量并启动 Flask）
-  - `server/mypm/`：后端包
- - `frontend/`：新 UI（Vue 3 + TS，构建输出到 `frontend/dist/`）
-- `scripts/`：辅助脚本（例如 SQLite 快照备份）
-- `docs/`：工程/运维/接口文档
-- `data/`：运行时数据目录（git 忽略）
+```text
+frontend/src/
+  features/tasks/
+    model.ts · api.ts                     摘要、快照、详情与接口
+    useTaskBoard.ts · useTaskFilters.ts   路由、刷新、筛选、排序与推荐
+    TasksPage.vue · TaskDetail.vue        队列和任务详情
+    TaskActions.vue · actionFields.ts     操作表单
+    TaskTimeline.vue · TaskReport.vue     事件与版本化报告
+    presentation.ts · tasks.css           展示文案与样式
+  features/projects/                      项目列表、表单、统计与项目时间线
+  api/ · stores/ · components/            HTTP、登录、运维与共享组件
+server/mypm/
+  tasks/
+    model.py · validation.py              类型、字段与制品校验
+    routes.py · service.py                认证、请求与事务边界
+    workflow.py · repository.py           状态转换与 SQLite 读写
+  storage/
+    sqlite_db.py · base.py                数据库连接、迁移与公用存储逻辑
+    projects.py · activity.py             项目、Agent 运行与事件
+    directory.py · usage.py               Agent 档案、能力与用量
+  api/ · services/ · domain/              项目、Agent 和运维接口
+pilotdeck-skill/                          宿主使用的客户端与任务协议
+scripts/                                  备份工具、接口与浏览器测试
+```
+
+## 任务查询与持久化
+
+- 看板通过 `GET /api/tasks/board` 在同一读事务获取任务摘要和项目选项，可按 `projectId` 和 `state` 筛选。可见页面每 20 秒刷新一次。选中任务首次打开或版本变化时才加载详情、证据和报告。Skill 继续使用 `/api/tasks`。
+- 每次写入在一个事务内更新 `tasks` 快照，并在 `task_events` 追加相同版本的事件。任务使用整数 `version` 做并发检查，项目继续使用 `ifUpdatedAt`。
+- v6 在 v5 JSON 上生成虚拟列，建立队列、父任务、审批和报告索引。`task_approvals` 和 `task_reports` 是从事件派生的只读视图。升级前按[数据库指南](../server/docs/DATABASE.md)备份，使用支持 JSON 函数的 SQLite 3.31 或以上版本。
 
 ## 后端（Flask）
 
@@ -66,7 +95,8 @@ PilotDeck 是可自托管的轻量项目管理与 Agent 协作控制台。
     - `agent_capabilities`（PromptPack + SkillPack 能力包）
     - `token_usage_records`（token/cost 用量上报）
     - `meta`（KV 元信息）
-- `server/mypm/storage/sqlite_store.py`
+    - `tasks`、`task_events`（任务快照与版本事件）
+- `server/mypm/storage/projects.py` 与 `activity.py`
   - `ProjectsStore`：项目列表/创建/更新/删除/排序/批量更新 + 统计
   - `AgentRunsStore`：runs 的 create/get/list/patch
   - `AgentEventsStore`：events 的 append/exists/list
@@ -77,6 +107,8 @@ PilotDeck 是可自托管的轻量项目管理与 Agent 协作控制台。
 - `server/mypm/services/project_service.py`
   - 项目 CRUD 与并发控制
   - 使用 `updatedAt` / `ifUpdatedAt` 做乐观并发（多 Agent 并行写入时关键）
+- `server/mypm/services/project_actions.py`
+  - 处理 `/api/agent/actions` 的项目变更、动作去重和事件记录。`recordOnly` 保留拟变更的结果，项目本身保持原值。任务状态转换由 `tasks/workflow.py` 负责。
 - `server/mypm/services/agent_service.py`
   - runs 业务逻辑（包含幂等创建）
 - `server/mypm/services/deploy_service.py`
@@ -111,13 +143,7 @@ PilotDeck 是可自托管的轻量项目管理与 Agent 协作控制台。
 
 ## 前端
 
-### 新 UI（Vue 3）
-
-- `frontend/src/`
-  - `frontend/src/api/client.ts`：Typed API client
-  - `frontend/src/stores/*`：Pinia 状态
-  - `frontend/src/components/*`：CRUD/运维组件
-- 构建输出：`frontend/dist/`，后端在 `/` 下托管
+Vue Router 按需加载任务和项目模块。共用 `api/http.ts` 处理请求和会话，`stores/auth.ts` 保存登录状态。项目筛选与排序由 `features/projects/store.ts` 管理，项目时间线随详情弹窗加载。`features/projects/finances.ts` 读取历史财务记录，详情展示和保存共用收支汇总逻辑。构建输出到 `frontend/dist/`，由 Flask 托管。
 
 ## 运维与部署
 

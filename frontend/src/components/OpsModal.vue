@@ -78,7 +78,7 @@
 
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue'
-import { opsDownloadBackup, opsRestoreFromBackup, opsPullRestart, opsGetDeployLog, opsGetDeployStatus } from '../api/client'
+import { opsDownloadBackup, opsRestoreFromBackup, opsPullRestart, opsGetDeployLog, opsGetDeployStatus } from '../api/operations'
 import { useToast } from '../composables/useToast'
 
 const emit = defineEmits<{

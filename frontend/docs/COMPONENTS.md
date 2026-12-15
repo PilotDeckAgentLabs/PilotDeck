@@ -23,11 +23,16 @@ This document provides a comprehensive guide to all Vue 3 components in the Pilo
 
 ```
 App.vue
-└── TheHeader.vue
 └── Router View
     ├── LoginPage.vue
+    ├── TasksPage.vue
+    │   └── TaskDetail.vue
+    │       ├── TaskActions.vue
+    │       ├── TaskTimeline.vue
+    │       └── TaskReport.vue
     └── ProjectsPage.vue
-        ├── TheFilters.vue
+        ├── ProjectHeader.vue
+        ├── ProjectFiltersBar.vue
         ├── ProjectCard.vue (multiple)
         ├── ProjectDetailModal.vue
         │   ├── AgentTimeline.vue
@@ -67,8 +72,8 @@ interface Props {
 **Example**:
 ```vue
 <AgentTimeline 
-  :runs="agentStore.runs" 
-  :events="agentStore.events" 
+  :runs="runs"
+  :events="events"
   :loading="loadingTimeline"
 />
 ```
@@ -305,7 +310,7 @@ interface Props {
 
 ## Layout Components
 
-### 🔷 TheHeader.vue
+### 🔷 ProjectHeader.vue
 
 **Purpose**: Application header with navigation and utilities.
 
@@ -321,7 +326,7 @@ interface Props {
 
 ---
 
-### 🔷 TheFilters.vue
+### 🔷 ProjectFiltersBar.vue
 
 **Purpose**: Filter bar for projects page.
 
@@ -394,8 +399,8 @@ interface Props {
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue'
-import ProjectDetailModal from '@/components/ProjectDetailModal.vue'
-import type { Project } from '@/api/types'
+import ProjectDetailModal from '@/features/projects/ProjectDetailModal.vue'
+import type { Project } from '@/features/projects/model'
 
 const selectedProject = ref<Project | null>(null)
 
@@ -429,7 +434,7 @@ function closeModal() {
 
 ```vue
 <script setup lang="ts">
-import DataViewer from '@/components/timeline/DataViewer.vue'
+import DataViewer from '@/features/projects/timeline/DataViewer.vue'
 
 const complexData = {
   user: {
@@ -460,18 +465,18 @@ const complexData = {
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useAgentStore } from '@/stores/agent'
-import AgentTimeline from '@/components/timeline/AgentTimeline.vue'
+import type { AgentRun, AgentEvent } from '@/features/projects/model'
+import AgentTimeline from '@/features/projects/timeline/AgentTimeline.vue'
 
-const agentStore = useAgentStore()
+const { runs, events } = defineProps<{ runs: AgentRun[], events: AgentEvent[] }>()
 
 // Filter only failed runs and error events
 const criticalRuns = computed(() => 
-  agentStore.runs.filter(r => r.status === 'failed')
+  runs.filter(r => r.status === 'failed')
 )
 
 const criticalEvents = computed(() => 
-  agentStore.events.filter(e => e.level === 'error')
+  events.filter(e => e.level === 'error')
 )
 </script>
 
@@ -491,9 +496,9 @@ const criticalEvents = computed(() =>
 ## Component Best Practices
 
 ### 1. TypeScript Types
-Always import types from `@/api/types.ts`:
+Always import types from `@/features/projects/model.ts`:
 ```typescript
-import type { Project, AgentRun, AgentEvent } from '@/api/types'
+import type { Project, AgentRun, AgentEvent } from '@/features/projects/model'
 ```
 
 ### 2. Prop Validation

@@ -29,12 +29,24 @@ server/
     │   ├── enums.py           # Project status/priority enums
     │   ├── auth.py            # Authentication decorators
     │   └── errors.py          # Custom exception types
+    ├── tasks/                 # Task API and domain
+    │   ├── model.py           # TaskSnapshot, TaskEvent, ApprovalDecision, Delivery, Report
+    │   ├── validation.py      # Input and evidence checks
+    │   ├── routes.py          # HTTP and role authentication
+    │   ├── service.py         # Transaction boundaries and command coordination
+    │   ├── workflow.py        # State transitions, role and assignment checks
+    │   └── repository.py      # Snapshot, history and board SQL
     ├── storage/               # Data persistence layer
     │   ├── sqlite_db.py       # Database connection & migrations
-    │   └── sqlite_store.py    # Store classes (Projects, Runs, Events)
+    │   ├── base.py            # Shared store utilities
+    │   ├── projects.py        # Projects and ordering
+    │   ├── activity.py        # Runs and events
+    │   ├── directory.py       # Profiles and capabilities
+    │   └── usage.py           # Token usage
     ├── services/              # Business logic services
     │   ├── project_service.py # Project CRUD with concurrency
     │   ├── agent_service.py   # Agent runs management
+    │   ├── project_actions.py # Agent changes to projects and their audit events
     │   └── deploy_service.py  # Deploy job management
     └── api/                   # REST API blueprints
         ├── meta.py            # Health check & metadata
@@ -190,7 +202,7 @@ class ValidationError(Exception): pass
 
 **Schema Management**:
 - Version-based migrations using `PRAGMA user_version`
-- Current version: 3 (includes users table)
+- [Schema v6](DATABASE.md) adds virtual columns, indexes and views to task snapshots and events.
 - Automatic migration on app startup
 
 **Schema Tables**:
@@ -269,7 +281,7 @@ Key-value metadata storage.
 - Full data preservation in JSON
 - Flexible schema evolution
 
-### `server/mypm/storage/sqlite_store.py`
+### Project and activity stores
 
 **Store Classes**:
 
@@ -330,11 +342,15 @@ update_project(
 
 **Key Methods**:
 - `create_run(data)` - Create run (idempotent by ID)
-- `update_run(id, updates)` - Update run status/metrics
+- `patch_run(id, patch)` - Update run status/metrics
 - `get_run(id)` - Retrieve run by ID
 - `list_runs(filters)` - List runs with filters
 
 **Idempotency**: Creating a run with existing ID returns existing run.
+
+### `server/mypm/services/project_actions.py`
+
+`POST /api/agent/actions` authenticates and validates the batch in `api/agent.py`. `apply_project_actions` processes entries in order and preserves per-action results. `_plan_project_change` computes the proposed patch and event text. A `recordOnly` event describes the proposed change while leaving the project untouched. Task state transitions remain in `tasks/workflow.py`.
 
 ### `server/mypm/services/deploy_service.py`
 

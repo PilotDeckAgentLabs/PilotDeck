@@ -1,9 +1,7 @@
 # -*- coding: utf-8 -*-
 """Agent runs business logic service."""
 
-from datetime import datetime
 from typing import Dict, List, Optional, Tuple
-import uuid
 
 from ..domain.models import AgentRun
 from ..domain.errors import AgentRunNotFoundError

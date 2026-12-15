@@ -25,7 +25,7 @@ def health_check():
 def api_meta():
     """Lightweight, agent-friendly metadata about the service."""
     try:
-        store = current_app.extensions.get('projects_store')
+        store = current_app.extensions['stores']['projects_store']
         projects, meta = store.list() if store else ([], {})
         
         return jsonify({

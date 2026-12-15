@@ -10,6 +10,7 @@ from datetime import datetime
 import uuid
 
 from ..storage.atomic import write_json_atomic
+from ..storage.common import read_last_lines
 
 
 class DeployService:
@@ -51,11 +52,11 @@ class DeployService:
             return {}
         
         args = ['systemctl', 'show', unit]
-        for p in props:
-            args.extend(['-p', p])
+        for property_name in props:
+            args.extend(['-p', property_name])
         
         try:
-            p = subprocess.run(
+            completed = subprocess.run(
                 args,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -63,14 +64,13 @@ class DeployService:
                 timeout=3,
                 check=False,
             )
-            out = p.stdout or ''
-            data = {}
-            for line in out.splitlines():
+            properties = {}
+            for line in (completed.stdout or '').splitlines():
                 if '=' not in line:
                     continue
-                k, v = line.split('=', 1)
-                data[k.strip()] = v.strip()
-            return data
+                key, value = line.split('=', 1)
+                properties[key.strip()] = value.strip()
+            return properties
         except Exception:
             return {}
     
@@ -128,17 +128,8 @@ class DeployService:
         return None
     
     def _read_last_lines(self, file_path: str, max_lines: int = 200) -> List[str]:
-        """Read last N lines from file."""
-        from collections import deque
-        try:
-            dq = deque(maxlen=max_lines)
-            with open(file_path, 'r', encoding='utf-8', errors='replace') as f:
-                for line in f:
-                    dq.append(line.rstrip('\n'))
-            return list(dq)
-        except FileNotFoundError:
-            return []
-    
+        return read_last_lines(file_path, max_lines)
+
     def start_deploy_job(self, script_path: str) -> Dict:
         """Start deployment script as background job.
         
@@ -188,7 +179,7 @@ class DeployService:
             else:
                 start_error = (r.stdout or '').strip()
                 with open(self.log_file, 'a', encoding='utf-8') as lf:
-                    lf.write(f"[WARN] systemd-run failed; falling back to Popen.\n")
+                    lf.write("[WARN] systemd-run failed; falling back to Popen.\n")
                     if start_error:
                         lf.write(f"[WARN] systemd-run output: {start_error}\n")
                 method = 'popen'
