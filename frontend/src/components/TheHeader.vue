@@ -36,6 +36,7 @@
         
         <div class="divider"></div>
         
+        <RouterLink class="btn btn-ghost" to="/tasks">任务中心</RouterLink>
         <button class="btn btn-ghost" @click="$emit('show-stats')">
           统计信息
         </button>

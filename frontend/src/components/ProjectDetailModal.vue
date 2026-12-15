@@ -21,6 +21,9 @@
       </div>
 
       <div class="modal-tabs">
+        <button class="tab-btn" @click="$router.push({ path: '/tasks', query: { project: project.id } })">
+          项目任务
+        </button>
         <button
           :class="['tab-btn', { active: activeTab === 'details' }]"
           @click="activeTab = 'details'"

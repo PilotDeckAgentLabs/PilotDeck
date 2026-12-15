@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Projects API endpoints."""
 
+from sqlite3 import IntegrityError
 from flask import Blueprint, jsonify, request, current_app
 from typing import Dict
 
@@ -142,7 +143,10 @@ def delete_project(project_id: str):
     """Delete project."""
     try:
         service = _get_project_service()
-        service.delete_project(project_id)
+        try:
+            service.delete_project(project_id)
+        except IntegrityError:
+            return jsonify(success=False, error="项目仍有任务，请保留项目以便回查"), 409
         
         return jsonify({
             "success": True,

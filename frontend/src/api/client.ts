@@ -36,7 +36,7 @@ export class ApiError extends Error {
 
 // ===== Fetch Wrapper =====
 
-async function apiFetch<T = any>(
+export async function apiFetch<T = any>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {

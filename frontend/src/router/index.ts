@@ -20,7 +20,12 @@ const router = createRouter({
       component: ProjectsPage,
       meta: { requiresAuth: true }
     },
-    // Future routes can be added here:
+    {
+      path: '/tasks',
+      name: 'tasks',
+      component: () => import('../pages/TasksPage.vue'),
+      meta: { requiresAuth: true }
+    },
     // { path: '/project/:id', name: 'project-detail', component: ProjectDetailPage }
   ],
 })

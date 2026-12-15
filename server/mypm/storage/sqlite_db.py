@@ -297,3 +297,23 @@ def _v4_add_users_table(conn: sqlite3.Connection) -> None:
         """,
         (admin_id, "admin", password_hash, "admin", now, now)
     )
+
+
+@migration
+def _v5_tasks(conn: sqlite3.Connection) -> None:
+    conn.executescript("""
+        CREATE TABLE IF NOT EXISTS tasks (
+            id TEXT PRIMARY KEY,
+            project_id TEXT REFERENCES projects(id) ON DELETE RESTRICT,
+            source_key TEXT UNIQUE,
+            session_id TEXT,
+            payload_json TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS task_inbox ON tasks(project_id, session_id);
+        CREATE TABLE IF NOT EXISTS task_events (
+            task_id TEXT NOT NULL REFERENCES tasks(id),
+            version INTEGER NOT NULL,
+            payload_json TEXT NOT NULL,
+            PRIMARY KEY(task_id, version)
+        );
+    """)

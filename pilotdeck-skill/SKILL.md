@@ -1,11 +1,15 @@
 ---
 name: pilotdeck-skill
-description: Create and run a PilotDeck project-sync workflow for agents. Use when you need to keep a local project status file in sync with PilotDeck, update project fields, write events, or manage agent runs via the PilotDeck Agent API.
+description: Manage PilotDeck tasks, local Markdown TODO discovery, project routing, session handoffs, milestones, approval requests, delivery reports and project sync. Use when you need to keep a local project status file in sync with PilotDeck, update project fields, write events, or manage agent runs via the PilotDeck Agent API.
 ---
 
 # PilotDeck Skill
 
-## Overview
+## Task workflow
+
+For checklist discovery, task supervision, execution receipts or reports, read [the task workflow](references/tasks.md) and use [the task client](scripts/tasks.py). Skip the project-sync flow below for task-only requests. Scanning is local and read-only. A recorded assignment does not send a message. Only the human owner can resolve uncertain projects or decide approvals.
+
+## Project sync
 
 Maintain a local project status file and sync changes to PilotDeck using runs, actions, and events. Follow the workflow to keep updates auditable and conflict-safe.
 

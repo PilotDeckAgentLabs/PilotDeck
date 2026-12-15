@@ -111,9 +111,10 @@ def create_app(config: Config = None) -> Flask:
         }), 503
     
     # Register blueprints
-    from .api import projects, stats, meta, agent, agent_ops, admin_ops, auth
+    from .api import projects, stats, meta, agent, agent_ops, admin_ops, auth, tasks
     
     app.register_blueprint(auth.bp, url_prefix='/api/auth')
+    app.register_blueprint(tasks.bp, url_prefix='/api/tasks')
     app.register_blueprint(projects.bp, url_prefix='/api/projects')
     app.register_blueprint(stats.bp, url_prefix='/api/stats')
     app.register_blueprint(meta.bp, url_prefix='/api')

@@ -52,6 +52,14 @@ When you run several AI coding agents (`OpenCode`, `Claude Code`, `Codex`, custo
 
 ---
 
+## Tasks
+
+Open the task center at `/tasks` or enter it from a project. The cross-project queue tracks ownership, handoffs, approval requests, milestones, delivery review and versioned reports. The [PilotDeck Skill](pilotdeck-skill/SKILL.md) scans Markdown checklists locally. Dispatch and execution remain with the host and project sessions.
+
+Back up the database before upgrading to schema v5. Task endpoints require an admin session or a configured supervisor token (`PM_AGENT_TOKEN`). Optionally set a different `PM_TASK_WORKER_TOKEN` for trusted workers. Only the signed-in owner resolves ambiguous projects and approval requests.
+
+---
+
 ## Core Capabilities
 
 - **ProjectOps State Engine**: Track `planning | in-progress | paused | completed | cancelled` states, priorities, `0–100%` progress, custom JSON metadata, and project cost/revenue in card or inline-editable table views (light & dark themes).
