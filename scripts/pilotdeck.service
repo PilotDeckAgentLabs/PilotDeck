@@ -1,0 +1,22 @@
+[Unit]
+Description=PilotDeck (Jenkins release)
+After=network.target
+
+[Service]
+Type=simple
+User=pilotdeck
+Group=pilotdeck
+WorkingDirectory=/opt/pilotdeck/current
+EnvironmentFile=/etc/pilotdeck/server.env
+Environment=PM_PORT=8689
+Environment=PM_DEBUG=0
+Environment=PM_DB_FILE=/opt/pilotdeck/data/pm.db
+ExecStart=/opt/pilotdeck/current/.venv/bin/python /opt/pilotdeck/current/server/main.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

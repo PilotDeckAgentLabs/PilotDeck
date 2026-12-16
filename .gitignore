@@ -32,3 +32,6 @@ data/
 # Deploy runtime files
 deploy_state.json
 deploy_run.log
+
+# Isolated CI environment and release artifacts
+/.ci/

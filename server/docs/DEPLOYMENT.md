@@ -1,6 +1,6 @@
 # PilotDeck Server Deployment Guide
 
-Complete guide for deploying PilotDeck to production Linux servers.
+For a Jenkins-managed deployment, follow the [CI/CD guide](../../scripts/README.md) and use the [release-based systemd unit](../../scripts/pilotdeck.service). Jenkins uploads a tested bundle and requires no Git checkout or Node installation on the server. The instructions below cover the separate Git checkout deployment. Do not point both workflows at the same service.
 
 ---
 
@@ -9,7 +9,7 @@ Complete guide for deploying PilotDeck to production Linux servers.
 ### System Requirements
 
 - **OS**: Linux (CentOS, Ubuntu, Debian, or similar)
-- **Python**: 3.10+ (3.8+ supported but 3.10+ recommended)
+- **Python**: 3.10+ with SQLite 3.31+ and JSON functions
 - **Node.js**: v22.x (any minor/patch version in the 22 series)
 - **Git**: For pulling updates
 - **systemd**: For service management (optional, falls back to nohup)
@@ -20,7 +20,7 @@ Complete guide for deploying PilotDeck to production Linux servers.
 # Check prerequisites
 python3 --version  # Should be 3.10+
 node --version     # Should be v22.x.x
-npm --version      # Should be 11.x.x (bundled with Node 22)
+npm --version      # Should be 11.x or newer
 git --version      # Any recent version
 systemctl --version  # Optional but recommended
 ```

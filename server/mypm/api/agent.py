@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 import uuid
 from datetime import datetime
-from typing import Optional
+from typing import Optional, cast
 
 from ..domain.auth import require_agent, require_login_or_agent
+from ..services.agent_service import AgentService
 from ..services.project_actions import apply_project_actions
 from flask import Blueprint, current_app, jsonify, request
 
@@ -17,6 +18,11 @@ def _stores():
 
 def _project_service():
     return current_app.extensions.get('project_service')
+
+
+def _agent_service() -> AgentService:
+    # create_app registers the service before mounting this blueprint.
+    return cast(AgentService, current_app.extensions.get('agent_service'))
 
 
 def _parse_iso(ts: str) -> Optional[datetime]:
@@ -159,7 +165,7 @@ def agent_create_run():
         return err
 
     try:
-        agent_service = current_app.extensions.get('agent_service')
+        agent_service = _agent_service()
         
         body = request.get_json(silent=True) or {}
         run = agent_service.create_run(body)
@@ -183,7 +189,7 @@ def agent_list_runs():
     """List agent runs with filtering."""
 
     try:
-        agent_service = current_app.extensions.get('agent_service')
+        agent_service = _agent_service()
         
         project_id = request.args.get('projectId')
         agent_id = request.args.get('agentId')
@@ -233,7 +239,7 @@ def agent_get_run(run_id: str):
 
     try:
         from ..domain.errors import AgentRunNotFoundError
-        agent_service = current_app.extensions.get('agent_service')
+        agent_service = _agent_service()
         
         run = agent_service.get_run(run_id)
         return jsonify({"success": True, "data": run})
@@ -253,7 +259,7 @@ def agent_patch_run(run_id: str):
 
     try:
         from ..domain.errors import AgentRunNotFoundError
-        agent_service = current_app.extensions.get('agent_service')
+        agent_service = _agent_service()
         
         patch = request.get_json(silent=True) or {}
         run = agent_service.patch_run(run_id, patch)

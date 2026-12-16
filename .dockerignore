@@ -7,3 +7,5 @@ data
 *.db
 *.log
 __pycache__
+
+.ci
