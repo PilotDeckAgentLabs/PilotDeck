@@ -170,7 +170,7 @@ PilotDeck works standalone with any HTTP client or AI coding agent, and pairs na
 - **[CrewBeeLab/CrewBee](https://github.com/CrewBeeLab/CrewBee)** — Reusable AI Agent Team asset layer for OpenCode (roles, rules, independent review, and completion criteria).
 - **[PerrinYong/jops-for-jenkins](https://github.com/PerrinYong/jops-for-jenkins)** — Agent-first Skill, Plugin, and zero-dependency Go CLI (`jops`) for Jenkins CI/CD delivery ([featured guest post on `jenkins.io/blog`](https://www.jenkins.io/blog/2026/12/23/why-ai-agents-still-need-jenkins/)).
 - **[CrewBeeLab/Waggle](https://github.com/CrewBeeLab/Waggle)** — Software-first governed Agent Harness & Control Plane (`RunPermissionBoundary`, `Tool Proxy`, confirmations, and audit evidence).
-- **Author's Engineering Blog & Knowledge Network**: [Perrin Yong (`pystone.net`)](https://www.pystone.net/en/profile/).
+- **Author's Engineering Blog & Knowledge Network**: [Perrin Yong (`perrinyong.com`)](https://perrinyong.com/en/profile/).
 
 ## Support & Feedback
 
