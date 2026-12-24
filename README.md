@@ -16,11 +16,15 @@ English | [简体中文](README.zh-CN.md)
   <img src="https://img.shields.io/badge/Self--Hosted-Single--File%20DB-6366f1" alt="Single-File SQLite Self-Hosted" />
   <img src="https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?logo=docker&amp;logoColor=white" alt="Docker Compose Ready" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
+  <a href="https://pilotdeckagentlabs.github.io/PilotDeck/"><img src="https://img.shields.io/badge/Live_UI-Interactive_Preview-f59e0b" alt="Interactive UI Preview" /></a>
+  <a href="https://github.com/PilotDeckAgentLabs/PilotDeck/stargazers"><img src="https://img.shields.io/github/stars/PilotDeckAgentLabs/PilotDeck?style=social" alt="GitHub Stars" /></a>
 </p>
 
 **PilotDeck** is a lightweight, self-hosted **ProjectOps × AgentOps web console** (`Flask + Vue 3 + single-file SQLite`) built for individual developers and engineering teams running multiple AI coding agents alongside real software projects.
 
 It combines **multi-project progress tracking**, **idempotent Agent Action APIs**, **append-only audit timelines** (*who changed what, when, why, and during which run*), and **LLM token/cost observability** in one zero-telemetry, single-database operating layer.
+
+> **Explore without deploying:** Open the **[Interactive Console Showcase (`pilotdeckagentlabs.github.io/PilotDeck`)](https://pilotdeckagentlabs.github.io/PilotDeck/)**, or give [PilotDeck a ⭐ Star](https://github.com/PilotDeckAgentLabs/PilotDeck) to bookmark it for your self-hosted AgentOps stack.
 
 ---
 
@@ -164,8 +168,13 @@ sudo ./setup_auto_backup.sh   # Optional systemd timer for daily consistent SQLi
 PilotDeck works standalone with any HTTP client or AI coding agent, and pairs naturally with:
 
 - **[CrewBeeLab/CrewBee](https://github.com/CrewBeeLab/CrewBee)** — Reusable AI Agent Team asset layer for OpenCode (roles, rules, independent review, and completion criteria).
+- **[PerrinYong/jops-for-jenkins](https://github.com/PerrinYong/jops-for-jenkins)** — Agent-first Skill, Plugin, and zero-dependency Go CLI (`jops`) for Jenkins CI/CD delivery ([featured guest post on `jenkins.io/blog`](https://www.jenkins.io/blog/2026/12/23/why-ai-agents-still-need-jenkins/)).
 - **[CrewBeeLab/Waggle](https://github.com/CrewBeeLab/Waggle)** — Software-first governed Agent Harness & Control Plane (`RunPermissionBoundary`, `Tool Proxy`, confirmations, and audit evidence).
 - **Author's Engineering Blog & Knowledge Network**: [Perrin Yong (`pystone.net`)](https://www.pystone.net/en/profile/).
+
+## Support & Feedback
+
+If PilotDeck fits your multi-project agent workflow, please consider giving it a ⭐ **[Star on GitHub](https://github.com/PilotDeckAgentLabs/PilotDeck)** to help other self-hosters and agent builders find it. Feedback and feature ideas are welcome in [Issues](https://github.com/PilotDeckAgentLabs/PilotDeck/issues) and [Discussions](https://github.com/PilotDeckAgentLabs/PilotDeck/discussions).
 
 ## License
 

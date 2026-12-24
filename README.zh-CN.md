@@ -16,11 +16,15 @@
   <img src="https://img.shields.io/badge/Self--Hosted-Single--File%20DB-6366f1" alt="单文件 SQLite 自托管" />
   <img src="https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?logo=docker&amp;logoColor=white" alt="支持 Docker Compose" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
+  <a href="https://pilotdeckagentlabs.github.io/PilotDeck/"><img src="https://img.shields.io/badge/Live_UI-在线界面预览-f59e0b" alt="在线界面预览" /></a>
+  <a href="https://github.com/PilotDeckAgentLabs/PilotDeck/stargazers"><img src="https://img.shields.io/github/stars/PilotDeckAgentLabs/PilotDeck?style=social" alt="GitHub Stars" /></a>
 </p>
 
 **PilotDeck** 是面向个人开发者与小型研发团队的轻量级自托管 **ProjectOps × AgentOps Web 控制台**（`Flask + Vue 3 + 单文件 SQLite`）。
 
 当你同时驱动多个 AI 编程智能体（`OpenCode`、`Claude Code`、`Codex` 或自建脚本）推进多个工程项目时，PilotDeck 在同一个极简面板内提供 **多项目进度追踪**、**幂等语义化 Agent 写入口**、**Append-only 不可篡改审计时间线**（*哪个 Agent 在哪次 Run 中因何改了什么*）以及 **Token 与成本聚合可观测能力**——无需部署任何外部重型数据库，无第三方遥测。
+
+> **免部署直接查看界面**：点击打开 **[在线交互界面导览 (`pilotdeckagentlabs.github.io/PilotDeck`)](https://pilotdeckagentlabs.github.io/PilotDeck/)**；手头暂未部署也可先点右上角 ⭐ **[Star 收藏备查](https://github.com/PilotDeckAgentLabs/PilotDeck)**。
 
 ---
 
@@ -155,8 +159,13 @@ Windows 环境也可直接运行 `.\start_server.ps1` 或 `start_server.bat`；L
 - **Agent 接入与运维**：[Agent API 指南](docs/agent/AGENT_API.md) · [PilotDeck Skill](docs/agent/PILOTDECK_SKILL.md) · [OpenCode 插件 (`opencode-pilotdeck`)](https://github.com/PilotDeckAgentLabs/opencode-pilotdeck) · [生产部署](server/docs/DEPLOYMENT.md) · [数据库备份恢复](server/docs/DATABASE.md)
 - **互补 Agent 工程生态**：
   - **[CrewBeeLab/CrewBee](https://github.com/CrewBeeLab/CrewBee)** —— 面向 OpenCode 起步的可复用 AI Agent Team 资产层（角色分工、规则、独立审查与验收标准）。
+  - **[PerrinYong/jops-for-jenkins](https://github.com/PerrinYong/jops-for-jenkins)** —— 面向 AI Agent 的 Jenkins CI/CD 工程 Skill 与零依赖 Go CLI `jops`（[设计文章已刊载于 `jenkins.io/blog` 官方博客](https://www.jenkins.io/blog/2026/12/23/why-ai-agents-still-need-jenkins/)）。
   - **[CrewBeeLab/Waggle](https://github.com/CrewBeeLab/Waggle)** —— 软件产品优先的受控 Agent Harness 与控制面（权限边界、Tool Proxy、确认协议与审计证据）。
   - **作者博客与公开知识网络**：[石心 · Perrin Yong (`pystone.net`)](https://www.pystone.net/profile/)。
+
+## 支持与反馈
+
+如果 PilotDeck 契合你的多项目 Agent 管理需求，欢迎点亮右上角 ⭐ **[GitHub Star](https://github.com/PilotDeckAgentLabs/PilotDeck)**，帮助更多自托管与 Agent 开发者发现本项目。欢迎在 [Issues](https://github.com/PilotDeckAgentLabs/PilotDeck/issues) 或 [Discussions](https://github.com/PilotDeckAgentLabs/PilotDeck/discussions) 提出建议。
 
 ## 开源许可证
 
