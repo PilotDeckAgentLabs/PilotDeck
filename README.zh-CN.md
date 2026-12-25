@@ -161,6 +161,7 @@ Windows 环境也可直接运行 `.\start_server.ps1` 或 `start_server.bat`；L
   - **[CrewBeeLab/CrewBee](https://github.com/CrewBeeLab/CrewBee)** —— 面向 OpenCode 起步的可复用 AI Agent Team 资产层（角色分工、规则、独立审查与验收标准）。
   - **[PerrinYong/jops-for-jenkins](https://github.com/PerrinYong/jops-for-jenkins)** —— 面向 AI Agent 的 Jenkins CI/CD 工程 Skill 与零依赖 Go CLI `jops`（[设计文章已刊载于 `jenkins.io/blog` 官方博客](https://www.jenkins.io/blog/2026/12/23/why-ai-agents-still-need-jenkins/)）。
   - **[CrewBeeLab/Waggle](https://github.com/CrewBeeLab/Waggle)** —— 软件产品优先的受控 Agent Harness 与控制面（权限边界、Tool Proxy、确认协议与审计证据）。
+- **[PerrinYong/awesome-cli-for-agents](https://github.com/PerrinYong/awesome-cli-for-agents)**：精选 87 个面向 AI Coding Agent 的低 Token 命令行工具、无头微引擎与输出压缩器（附[在线可筛选目录](https://perrinyong.github.io/awesome-cli-for-agents/)）。
   - **作者博客与公开知识网络**：[石心 · Perrin Yong (`perrinyong.com`)](https://perrinyong.com/profile/)。
 
 ## 支持与反馈
