@@ -3,9 +3,10 @@
 from flask import Blueprint, current_app, g, jsonify, request, session
 
 from ..domain.auth import authenticate_agent, supplied_token
+from . import repository as repo, workspaces
 from .workflow import TRANSITIONS
 from .model import TaskError, TaskQuery
-from .service import list_tasks, read_task, mutate
+from .service import list_tasks, read_task, mutate, supervisor_round
 
 bp = Blueprint("tasks", __name__)
 
@@ -47,6 +48,46 @@ def index(board):
         success=True,
         data=list_tasks(database(), query, g.role, board=board, agent=g.get("agent")),
     )
+
+
+def supervisor_scope(project_id=None):
+    if g.role == "worker":
+        raise TaskError("执行方请使用任务收件箱", 403)
+    scope = g.agent.project_id if "agent" in g else None
+    if scope and project_id and scope != project_id:
+        raise TaskError("项目不在授权范围内", 403)
+    return scope or project_id
+
+
+@bp.get("/workspaces")
+def workspace_directory():
+    scope = supervisor_scope(request.args.get("projectId") or None)
+    with repo.transaction(database()) as db:
+        return jsonify(success=True, data=workspaces.directory(db, scope))
+
+
+@bp.get("/workspaces/<project_id>/history")
+def workspace_history(project_id):
+    supervisor_scope(project_id)
+    with repo.transaction(database()) as db:
+        return jsonify(success=True, data=workspaces.revisions(db, project_id))
+
+
+@bp.put("/workspaces/<project_id>")
+def save_workspace(project_id):
+    supervisor_scope(project_id)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or body.get("projectId", project_id) != project_id:
+        raise TaskError("请提交当前项目的工作空间对象")
+    with repo.transaction(database(), write=True) as db:
+        actor = g.agent.id if "agent" in g else "owner"
+        return jsonify(success=True, data=workspaces.save(db, project_id, body, actor))
+
+
+@bp.get("/round")
+def round_snapshot():
+    scope = supervisor_scope(request.args.get("projectId") or None)
+    return jsonify(success=True, data=supervisor_round(database(), scope))
 
 
 @bp.get("/<task_id>")

@@ -44,6 +44,8 @@ python pilotdeck-skill/scripts/pilotdeck.py whoami
 
 [Install and verify](docs/agent/PILOTDECK_SKILL.md) · [API and access rules](server/docs/API_REFERENCE.md)
 
+Open `/workspaces` to verify local folders, note paths, Codex project identifiers and responsible sessions. Use `round checklist.md` for one read-only supervisor pass. The host controls scheduling, messaging and note edits. See [supervisor workflow](pilotdeck-skill/references/supervision.md).
+
 A global supervisor can manage unrouted work. A scoped supervisor can only access its project and tasks. Bind assignments to a worker ID so the server checks the credential along with project and session. Existing shared credentials remain supported. Unconfigured Agent credentials no longer permit anonymous project or Agent access.
 
 ## Tasks

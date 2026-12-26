@@ -44,6 +44,8 @@ python pilotdeck-skill/scripts/pilotdeck.py whoami
 
 [安装与身份核对](pilotdeck-skill/references/authentication.md) · [任务协作](pilotdeck-skill/references/tasks.md) · [权限与接口](server/docs/API_REFERENCE.md)
 
+在 **工作空间**（`/workspaces`）维护工程目录、笔记路径、Codex 工程和各会话职责。使用 `round 清单.md` 在本地核对高优先级待办与历史报告。定时调用、发送消息、授权后的笔记编辑由宿主执行。详见[主管巡检与存量核查](pilotdeck-skill/references/supervision.md)。
+
 全局主管可以跨项目建档和管理未归属任务。项目主管仅能访问指定项目和该项目的任务。给执行方委派时建议选择具体的执行方 Token，服务端会同时校验凭据、项目与会话。旧的共享凭据仅作兼容，未配置时不再允许匿名访问项目或 Agent 接口。
 
 ## 从项目到任务

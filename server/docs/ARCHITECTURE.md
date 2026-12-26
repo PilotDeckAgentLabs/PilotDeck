@@ -169,6 +169,8 @@ def admin_operation():
 
 For Agent requests, provide `X-PM-Agent-Token`. The owner issues separate credentials at `/access`. Missing credentials never allow anonymous Agent access. See [scope and session rules](API_REFERENCE.md). Schema v7 adds credential digests and request history.
 
+Schema v8 stores versioned project mappings in `project_workspaces`. The tasks blueprint scopes directory reads, writes and supervisor snapshots. The host discovers Codex workspaces, schedules runs, sends messages and controls local files. The Skill compares checklists locally. Inspected threads provide evidence without worker access. A mapped assignment pins a confirmed session and a mapping revision, checked again on claim.
+
 ### `server/mypm/domain/errors.py`
 
 Custom exception types for services:

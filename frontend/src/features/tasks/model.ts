@@ -1,17 +1,33 @@
 import type { Priority } from '../../api/priority'
 
 export type TaskState = 'unrouted' | 'todo' | 'assigned' | 'running' | 'waiting' | 'paused' | 'review' | 'done'
-export type TaskAction = 'route' | 'assign' | 'claim' | 'step' | 'milestone' | 'request' | 'pause'
+export type TaskAction = 'assess' | 'sent' | 'recover' | 'route' | 'assign' | 'claim' | 'step' | 'milestone' | 'request' | 'pause'
   | 'approve' | 'deny' | 'recall' | 'deliver' | 'return' | 'finalize' | 'revise'
 export type TaskEventKind = 'create' | TaskAction
 export type TaskRole = 'worker' | 'supervisor' | 'owner'
 
 export interface ProjectOption { id: string; name: string }
+export interface WorkspaceSession {
+  sessionId: string; agent: string; responsibility: string
+  status: 'confirmed' | 'candidate' | 'inactive'
+}
+export interface Workspace {
+  projectId: string; name: string; version: number; area: string; workspace: string
+  notesPath: string; codexProjectId: string; evidence: string; sessions: WorkspaceSession[]
+  updatedAt?: string; updatedBy?: string
+}
+export interface SupervisorRound {
+  asOf: string; tasks: TaskSummary[]; workspaces: Workspace[]; recommended: string | null
+  queues: Record<string, string[]>
+}
 export interface NewTask {
+  area: string
   title: string; goal: string; acceptance: string; priority: Priority
   projectId: string; parentId: string
 }
 export interface TaskIdentity {
+  observedSessionId?: string | null
+  area?: string | null; finding?: 'uncertain' | 'open' | 'in_progress' | null; sentAt?: string | null
   id: string; projectId: string | null; version: number
   state: TaskState; priority: Priority; title: string; goal: string
   createdAt: string; updatedAt: string; reason: string
@@ -19,6 +35,7 @@ export interface TaskIdentity {
   lastDetail: string; lastAction: TaskEventKind
 }
 export interface TaskSummary extends TaskIdentity {
+  mappingChanged: number
   parentId: string | null
   approvalKind: string | null
   requestedAt: string | null
@@ -41,23 +58,26 @@ export interface Report extends Delivery {
   version: number; at: string; summary: string; checks: string; followup: string; change: string
 }
 export interface TaskEvent {
+  observedSessionId?: string; effect?: string; chart?: Delivery['chart']; workspaceVersion?: number; finding?: TaskIdentity['finding']
   tokenId?: string; tokenName?: string; workerTokenId?: string
   version: number; at: string; action: TaskEventKind; actor: TaskRole
   detail?: string; artifact?: string; sessionId: string; agent: string; stage?: string; next?: string
   previewPng?: string | null; approval?: Approval; delivery?: Delivery; report?: Report; workspace?: string; codexProjectId?: string
 }
 export interface TaskSnapshot extends TaskIdentity {
+  recovered?: boolean; workspaceVersion?: number
   workerTokenId?: string
   parentId: string; acceptance: string; source: string; sourceKey: string
   candidates: string; codexProjectId: string; workspace: string
   pending: Approval | null; delivery?: Delivery; report: Report | null; reportVersion: number
 }
 export interface TaskDetail extends TaskSnapshot {
+  mappingChanged: boolean
   events: TaskEvent[]
   availableActions: TaskAction[]
 }
-export type TaskField = 'projectId' | 'agent' | 'sessionId' | 'workspace' | 'codexProjectId'
+export type TaskField = 'observedSessionId' | 'effect' | 'finding' | 'projectId' | 'agent' | 'sessionId' | 'workspace' | 'codexProjectId'
   | 'workerTokenId'
   | 'next' | 'stage' | 'detail' | 'artifact' | 'kind' | 'resume' | 'work' | 'result'
   | 'verification' | 'limits' | 'value' | 'summary' | 'checks' | 'followup'
-export type ActionFields = Partial<Record<TaskField, string>>
+export type ActionFields = Partial<Record<TaskField, string>> & { workspaceVersion?: number; previewPng?: string }

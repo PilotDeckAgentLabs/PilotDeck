@@ -111,6 +111,33 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(client.get("/api/tasks").status_code, 401)
         self.assertEqual(self.owner.post(self.url + "/missing/revoke").status_code, 404)
 
+    def test_workspace_and_round_are_supervisor_scoped(self):
+        lead, _ = self.issue(project=self.project)
+        worker, _ = self.issue("worker", self.project)
+        directory = "/api/tasks/workspaces"
+        view = "/api/tasks/round"
+        for url in (directory, view):
+            self.assertEqual(self.app.test_client().get(url).status_code, 401)
+            self.assertEqual(worker.get(url).status_code, 403)
+            self.assertEqual(
+                lead.get(url + "?projectId=" + self.other).status_code, 403
+            )
+        mapping = dict(version=0, sessions=[], evidence="pending")
+        own = directory + "/" + self.project
+        other = directory + "/" + self.other
+        self.assertEqual(worker.put(own, json=mapping).status_code, 403)
+        self.assertEqual(lead.put(other, json=mapping).status_code, 403)
+        self.assertEqual(lead.get(other + "/history").status_code, 403)
+        self.assertEqual(lead.put(own, json=mapping).status_code, 200)
+        self.owner.post(
+            "/api/tasks", json=dict(title="Private", goal="Test", projectId=self.other)
+        )
+        snapshot = lead.get(view).json["data"]
+        self.assertFalse(snapshot["tasks"])
+        self.assertEqual(
+            [w["projectId"] for w in snapshot["workspaces"]], [self.project]
+        )
+
     def test_downloaded_bundle_installs_offline(self):
         url = "/api/access/skill.zip"
         self.assertEqual(self.app.test_client().get(url).status_code, 401)

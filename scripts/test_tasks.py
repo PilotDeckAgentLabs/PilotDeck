@@ -62,6 +62,94 @@ class TaskTests(unittest.TestCase):
         self.act("assign", client=self.lead, agent="Editor")
         self.act("claim")
 
+    def test_observation_does_not_assign_or_grant_worker_access(self):
+        self.create()
+        self.act("assess", client=self.lead, finding="in_progress",
+                 observedSessionId="session", detail="检查已有进度")
+        self.assertEqual(self.t["sessionId"], "")
+        self.assertEqual(self.worker.get(self.path, query_string=self.assignment).status_code, 403)
+        snapshot = self.lead.get("/api/tasks/round").json["data"]
+        self.assertEqual(snapshot["tasks"][0]["observedSessionId"], "session")
+        self.assertIsNone(snapshot["recommended"])
+        self.act("recover", client=self.lead, agent="Editor", detail="发现已交付制品", **self.delivery)
+        self.assertEqual(self.worker.get(self.path, query_string=self.assignment).status_code, 403)
+        self.assertEqual(self.owner.get(self.path).json["data"]["events"][1]["observedSessionId"], "session")
+
+    def test_supervisor_round_and_dispatch_receipt(self):
+        def queues():
+            return self.lead.get("/api/tasks/round").json["data"]["queues"]
+
+        self.create(area="运营", priority="urgent")
+        tid = self.t["id"]
+        self.act("assess", client=self.lead, finding="in_progress", detail="发现原会话")
+        self.assertEqual(queues()["investigate"], [tid])
+        self.act("assign", 409, client=self.lead, agent="Other")
+        self.act("assess", client=self.lead, finding="open", detail="已核对无并行执行")
+        self.act("request", client=self.lead, kind="授权", detail="允许委派", resume="登记")
+        self.assertEqual(queues()["approval"], [tid])
+        self.act("approve", client=self.owner, approvalId=self.t["pending"]["id"])
+        self.assertEqual(queues()["ready"], [tid])
+        self.act("assign", client=self.lead, agent="Editor")
+        self.assertEqual(queues()["notify"], [tid])
+        self.act("sent", 403, detail="self")
+        self.act("sent", 403, client=self.lead, sessionId="other", detail="wrong")
+        self.act("sent", client=self.lead, detail="message-id")
+        self.act("sent", 409, client=self.lead, detail="duplicate")
+        self.assertEqual(queues()["awaitClaim"], [tid])
+        self.act("claim")
+        self.act("request", kind="登录", detail="请登录", resume="继续")
+        self.act("approve", client=self.owner, approvalId=self.t["pending"]["id"])
+        self.assertEqual(queues()["resume"], [tid])
+        self.act("claim")
+        with closing(connect(self.cfg.DB_FILE)) as db, db:
+            db.execute("""UPDATE tasks SET payload_json=json_set(payload_json, '$.updatedAt',
+                        '2020-01-01T00:00:00+00:00')""")
+        self.assertEqual(queues()["stale"], [tid])
+        self.assertEqual(queues()["running"], [tid])
+        self.assertEqual(self.owner.get(self.path).json["data"]["version"], self.t["version"])
+
+    def test_directory_assignment_version_and_history(self):
+        path = "/api/tasks/workspaces/" + self.pid
+        active = dict(sessionId="session", agent="Editor", responsibility="编辑", status="confirmed")
+        candidate = dict(active, sessionId="alt", status="candidate")
+        data = dict(version=0, workspace="/work", notesPath="notes", codexProjectId="studio",
+                    area="内容", sessions=[active, candidate], evidence="核对过工程目录")
+        self.assertEqual(self.lead.put(path, json=dict(data, sessions=[active, active])).status_code, 400)
+        self.assertEqual(self.lead.put(path, json=dict(data, workspace="")).status_code, 400)
+        first = self.lead.put(path, json=data).json["data"]
+        self.assertEqual(first["version"], 1)
+        self.assertEqual(self.lead.put(path, json=first).json["data"], first)
+        self.assertEqual(self.lead.put(path, json=data).status_code, 409)
+        self.create()
+        self.act("assign", 409, client=self.lead, agent="Editor", sessionId="alt")
+        self.act("assign", 409, client=self.lead, workspaceVersion=0)
+        self.act("assign", 409, client=self.lead, workspaceVersion=1, sessionId="alt")
+        self.act("assign", 409, client=self.lead, workspaceVersion=1, agent="Other")
+        self.act("assign", client=self.lead, workspaceVersion=1)
+        self.assertEqual(self.t["agent"], "Editor")
+        self.assertEqual(self.t["workspace"], "/work")
+        self.owner.put(path, json=dict(first, workspace="/moved"))
+        self.assertTrue(self.owner.get(self.path).json["data"]["mappingChanged"])
+        self.assertEqual(self.lead.get("/api/tasks/round").json["data"]["queues"]["mappingChanged"], [self.t["id"]])
+        self.act("claim", 409)
+        history = self.owner.get(path + "/history").json["data"]
+        self.assertEqual([v["version"] for v in history], [2, 1])
+        self.assertEqual(self.owner.get(self.path).json["data"]["workspace"], "/work")
+        self.assertNotIn("notesPath", self.worker.get(self.path, query_string=self.assignment).json["data"])
+
+    def test_milestone_evidence_is_detail_only(self):
+        self.start()
+        chart = dict(unit="条", period="本周", source="counts.csv", points=[dict(label="校对", value=3)])
+        png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="
+        self.act("milestone", 400, detail="test", previewPng="invalid")
+        self.act("milestone", 400, detail="test", chart=dict(chart, points=[]))
+        self.act("milestone", detail="校对", effect="修复三处", previewPng=png, chart=chart)
+        event = self.owner.get(self.path).json["data"]["events"][-1]
+        self.assertEqual((event["effect"], event["chart"], event["previewPng"]), ("修复三处", chart, png))
+        for route in ("board", "round"):
+            task = self.owner.get("/api/tasks/" + route).json["data"]["tasks"][0]
+            self.assertTrue({"previewPng", "chart", "events"}.isdisjoint(task))
+
     def test_approval_roundtrip_and_history(self):
         self.start()
         self.act("milestone", stage="采集", detail="完成抽样", artifact="sample.csv")

@@ -1,11 +1,11 @@
 """Coordinate one read snapshot or one atomic command per request."""
 
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import cast
 
 from ..storage.agent_tokens import AgentIdentity
-from . import repository as repo
+from . import repository as repo, workspaces
 from .model import Role, TaskAction, TaskError, TaskEvent, TaskQuery, TaskSnapshot
 from .validation import field
 from .workflow import (
@@ -23,6 +23,8 @@ def check_scope(task: TaskSnapshot, agent: AgentIdentity | None) -> None:
         return
     if agent.project_id and agent.project_id != task["projectId"]:
         raise TaskError("任务不在授权项目内", 403)
+    if agent.role == "worker" and task.get("recovered"):
+        raise TaskError("历史补录不是执行委派", 403)
     binding = task.get("workerTokenId")
     if agent.role == "worker" and binding and agent.id != binding:
         raise TaskError("任务已指定其他执行方", 403)
@@ -58,6 +60,62 @@ def list_tasks(
         return tasks
 
 
+def supervisor_round(path: str, scope: str | None) -> dict:
+    """One consistent, read-only snapshot. A queue never constitutes dispatch authority."""
+    now = datetime.now(timezone.utc)
+    with repo.transaction(path) as db:
+        tasks = repo.find(db, TaskQuery(project_id=scope), compact=True)
+        mappings = workspaces.directory(db, scope)
+    queues: dict[str, list[str]] = {
+        key: []
+        for key in (
+            "mappingChanged",
+            "route",
+            "investigate",
+            "ready",
+            "notify",
+            "resume",
+            "awaitClaim",
+            "running",
+            "approval",
+            "paused",
+            "review",
+            "done",
+            "stale",
+        )
+    }
+    for task in tasks:
+        state = task["state"]
+        if state == "todo":
+            queue = (
+                "investigate"
+                if task["finding"] in ("uncertain", "in_progress")
+                else "ready"
+            )
+        elif task["mappingChanged"]:
+            queue = "mappingChanged"
+        elif state == "assigned":
+            queue = (
+                "awaitClaim"
+                if task["sentAt"]
+                else ("resume" if task["lastAction"] == "approve" else "notify")
+            )
+        else:
+            queue = {"unrouted": "route", "waiting": "approval"}.get(state, state)
+        queues[queue].append(task["id"])
+        if state in ("assigned", "running") and datetime.fromisoformat(
+            task["updatedAt"]
+        ) <= now - timedelta(days=1):
+            queues["stale"].append(task["id"])
+    return dict(
+        asOf=now.isoformat(),
+        workspaces=mappings,
+        tasks=tasks,
+        queues=queues,
+        recommended=next(iter(queues["ready"]), None),
+    )
+
+
 def read_task(
     path: str, task_id: str, role: Role, query, *, agent: AgentIdentity | None = None
 ) -> dict:
@@ -66,10 +124,28 @@ def read_task(
         check_scope(task, agent)
         if role == "worker":
             check_assignment(task, query)
+        changed = bool(
+            task["state"] == "assigned"
+            and task["projectId"]
+            and task.get("workspaceVersion")
+            and workspaces.current(db, task["projectId"])["version"]
+            != task["workspaceVersion"]
+        )
         return {
             **task,
+            "mappingChanged": changed,
             "events": repo.history(db, task_id),
-            "availableActions": available_actions(task["state"], role),
+            "availableActions": [
+                a
+                for a in available_actions(task["state"], role)
+                if not (
+                    a == "assign"
+                    and task.get("finding") in ("in_progress", "uncertain")
+                )
+                and not (changed and a == "claim")
+                and not (a == "sent" and task.get("sentAt"))
+                and not (a == "request" and role == "worker" and not task["sessionId"])
+            ],
         }
 
 
@@ -100,6 +176,15 @@ def mutate(
                 or body["version"] != task["version"]
             ):
                 raise TaskError("任务版本已变化，请重新读取", 409)
+            if action in ("assign", "recover"):
+                if body.get("projectId", task["projectId"]) != task["projectId"]:
+                    raise TaskError("当前任务与所选项目不一致", 409)
+                if (action == "assign" or "workspaceVersion" in body) and task[
+                    "projectId"
+                ]:
+                    body = workspaces.resolve_assignment(db, task["projectId"], body)
+            if action == "claim" and task["projectId"] and task.get("workspaceVersion"):
+                workspaces.resolve_assignment(db, task["projectId"], dict(task))
             transition(task, body, cast(TaskAction, action), event)
         else:
             task = new_task(body, now)

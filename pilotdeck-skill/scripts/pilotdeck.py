@@ -1,6 +1,7 @@
 """PilotDeck Agent CLI. JSON on stdout, UTF-8 JSON objects on stdin for writes."""
 
 import argparse
+import base64
 import json
 import os
 from http.client import HTTPException
@@ -11,7 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
-from tasks import scan
+from tasks import reconcile, scan, workspace_markdown
 
 COMMANDS = {
     "install": "Install the bundled Skill locally (--skills-dir DIR, --upgrade)",
@@ -22,6 +23,11 @@ COMMANDS = {
     "project": "Create a project from stdin",
     "get-project": "Read one project (PROJECT_ID)",
     "update-project": "PATCH one project (PROJECT_ID, stdin including ifUpdatedAt)",
+    "workspaces": "Read project mappings (--project ID, --markdown for a local document)",
+    "set-workspace": "Save a complete versioned mapping (PROJECT_ID, stdin)",
+    "workspace-history": "Read past mappings (PROJECT_ID)",
+    "round": "Read supervisor queues and optionally compare a LOCAL checklist (FILE)",
+    "handoff": "Prepare an unsent assignment (TASK_ID, stdin: scope, stop, replyTo)",
     "tasks": "List tasks (optional --project ID, --session ID)",
     "recommend": "Recommend one task ready for assignment",
     "create": "Create a task from stdin",
@@ -45,6 +51,7 @@ def install(skills_dir, upgrade):
         "scripts/pilotdeck.py",
         "scripts/tasks.py",
         "references/tasks.md",
+        "references/supervision.md",
         "references/authentication.md",
         "references/projects.md",
         "references/approvals.md",
@@ -137,7 +144,15 @@ def list_tasks(args, filters):
         filters = {**filters, "state": state}
     tasks = call(args, "tasks" + ("?" + urlencode(filters) if filters else ""))
     if args.command == "recommend":
-        return next((t for t in tasks if t["state"] == "todo"), None)
+        return next(
+            (
+                t
+                for t in tasks
+                if t["state"] == "todo"
+                and t.get("finding") not in ("uncertain", "in_progress")
+            ),
+            None,
+        )
     if args.command == "inbox":
         return [t for t in tasks if t["state"] in ("assigned", "running", "waiting")]
     if args.command == "approvals":
@@ -184,6 +199,14 @@ def parse_args():
         "--worker", action="store_true", help="Use worker mode for inbox, get and act"
     )
     parser.add_argument("--count", action="store_true")
+    parser.add_argument(
+        "--markdown",
+        action="store_true",
+        help="Print the private workspace table on stdout",
+    )
+    parser.add_argument(
+        "--png", type=Path, help="Attach an approved local PNG to an evidence action"
+    )
     parser.add_argument("--revision", type=int)
     parser.add_argument("--skills-dir", type=Path)
     parser.add_argument("--upgrade", action="store_true")
@@ -191,6 +214,10 @@ def parse_args():
     command = args.command
     if args.target is not None and command not in (
         "scan",
+        "round",
+        "set-workspace",
+        "workspace-history",
+        "handoff",
         "get-project",
         "update-project",
         "get",
@@ -198,6 +225,12 @@ def parse_args():
         "report",
     ):
         parser.error(f"{command} does not take a target")
+    if args.markdown and command != "workspaces":
+        parser.error("--markdown requires workspaces")
+    if args.png and command != "act":
+        parser.error("--png requires act")
+    if command in ("round", "workspaces") and args.session:
+        parser.error("use --project to limit the supervisor snapshot")
     if args.count and command != "scan":
         parser.error("--count requires scan")
     if command != "install" and (args.skills_dir or args.upgrade):
@@ -210,7 +243,7 @@ def parse_args():
         args.project and args.session
     ):
         parser.error("specify --project and --session")
-    if command in ("get", "act", "report") and not re.fullmatch(
+    if command in ("get", "act", "report", "handoff") and not re.fullmatch(
         "[0-9a-f]{32}", args.target or ""
     ):
         parser.error("specify task ID")
@@ -235,13 +268,34 @@ def run():
         return call(args, "projects")
     if command == "project":
         return call(args, "projects", read_body())
-    if command in ("get-project", "update-project"):
+    if command in ("workspaces", "round"):
+        suffix = "?" + urlencode({"projectId": args.project}) if args.project else ""
+        result = call(args, "tasks/" + command + suffix)
+        if command == "round" and args.target:
+            result["checklist"] = reconcile(Path(args.target), result)
+        if args.markdown:
+            sys.stdout.buffer.write(workspace_markdown(result).encode("utf-8"))
+            raise SystemExit(0)
+        return result
+    if command in (
+        "get-project",
+        "update-project",
+        "set-workspace",
+        "workspace-history",
+    ):
         if (
             not args.target
             or args.target in (".", "..")
             or re.search(r"[/\\]", args.target)
         ):
             raise ValueError("specify project ID")
+        if command in ("set-workspace", "workspace-history"):
+            if args.project and args.project != args.target:
+                raise ValueError("projectId differs from --project")
+            path = "tasks/workspaces/" + quote(args.target, safe="")
+            if command == "workspace-history":
+                return call(args, path + "/history")
+            return call(args, path, read_body(), method="PUT")
         path = "projects/" + quote(args.target, safe="")
         if command == "get-project":
             return call(args, path)
@@ -269,10 +323,59 @@ def run():
         body = read_body()
         if any(body.get(key, value) != value for key, value in query.items()):
             raise ValueError("操作中的项目或会话与命令选项不一致")
+        if args.png:
+            if (
+                body.get("action")
+                not in ("assess", "step", "milestone", "request", "deliver", "recover")
+                or "previewPng" in body
+            ):
+                raise ValueError("请为证据操作指定一份 PNG")
+            with args.png.open("rb") as source:
+                image = source.read(1050001)
+            if len(image) > 1050000 or not image.startswith(b"\x89PNG\r\n\x1a\n"):
+                raise ValueError("需要不超过 1050000 字节的 PNG")
+            body["previewPng"] = base64.b64encode(image).decode("ascii")
         return call(args, path + "/actions", {**body, **query})
     task = call(args, path + ("?" + urlencode(query) if query else ""))
     if any(task.get(key) != value for key, value in query.items()):
         raise ValueError("任务不属于指定项目或会话")
+    if command == "handoff":
+        if task.get("mappingChanged"):
+            raise ValueError("工作空间版本已变化，请先核对原会话和实际执行状态")
+        if task["state"] != "assigned" or task.get("sentAt"):
+            raise ValueError("请先核对当前委派及通知历史，不能重复派发")
+        instructions = read_body()
+        for key in ("scope", "stop", "replyTo"):
+            if (
+                not isinstance(instructions.get(key), str)
+                or not instructions[key].strip()
+            ):
+                raise ValueError("交接需要 scope、stop 和 replyTo")
+        return {
+            "sent": False,
+            "assignment": {
+                k: task[k]
+                for k in (
+                    "id",
+                    "version",
+                    "projectId",
+                    "workspace",
+                    "codexProjectId",
+                    "agent",
+                    "sessionId",
+                    "title",
+                    "goal",
+                    "acceptance",
+                    "next",
+                )
+            },
+            "workerTokenId": task.get("workerTokenId"),
+            "scope": instructions["scope"],
+            "stop": instructions["stop"],
+            "replyTo": instructions["replyTo"],
+            "protocol": "用独立身份重读任务，核实版本与委派后 claim。遇到审批先暂停。按任务 ID 回报进度、证据、结果和限制。",
+            "approval": task["events"][-1].get("approval"),
+        }
     if command == "get":
         return task
     if args.revision is None:

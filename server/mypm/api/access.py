@@ -52,6 +52,7 @@ def download_skill():
         "references/authentication.md",
         "references/projects.md",
         "references/tasks.md",
+        "references/supervision.md",
         "references/approvals.md",
         "references/reports.md",
     )

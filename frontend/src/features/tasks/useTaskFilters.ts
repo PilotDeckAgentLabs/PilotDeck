@@ -47,8 +47,8 @@ export function useTaskFilters(tasks: Ref<TaskSummary[]>, projectName: (id: stri
     const matching = tasks.value.filter(task => {
       if (!matchesTab(task, bucket.value) || (state.value && task.state !== state.value)) return false
       const fields = [
-        task.title, task.id, task.goal, projectName(task.projectId),
-        task.agent, task.sessionId, task.reportSummary,
+        task.title, task.id, task.area, task.goal, projectName(task.projectId),
+        task.agent, task.sessionId, task.observedSessionId, task.reportSummary,
       ]
       return fields.join(' ').toLowerCase().includes(query)
     })
@@ -58,7 +58,7 @@ export function useTaskFilters(tasks: Ref<TaskSummary[]>, projectName: (id: stri
   // Display sorting never changes which eligible task is recommended first.
   const recommended = computed(() => {
     const visibleIds = new Set(visible.value.map(task => task.id))
-    return tasks.value.find(task => task.state === 'todo' && visibleIds.has(task.id))
+    return tasks.value.find(task => task.state === 'todo' && (!task.finding || task.finding === 'open') && visibleIds.has(task.id))
   })
   const distribution = computed(() => {
     const counts = new Map<TaskState, number>()

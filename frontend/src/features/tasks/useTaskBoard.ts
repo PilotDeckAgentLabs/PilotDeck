@@ -47,7 +47,7 @@ export function useTaskBoard() {
         return
       }
       // Events include evidence images. Keep a loaded detail while its version is current.
-      if (selected.value?.version === summary.version) return
+      if (selected.value?.version === summary.version && selected.value.mappingChanged === Boolean(summary.mappingChanged)) return
       const detail = await getTask(selectedTaskId)
       if (refreshId === generation) selected.value = detail
     } catch (e) {

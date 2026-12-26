@@ -414,3 +414,18 @@ def _v7_agent_access(conn: sqlite3.Connection) -> None:
             UPDATE agent_tokens SET revoked_at=strftime('%Y-%m-%dT%H:%M:%f+00:00','now')
             WHERE project_id=OLD.id AND revoked_at IS NULL;
         END""")
+
+
+@migration
+def _v8_project_workspaces(conn: sqlite3.Connection) -> None:
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    if get_user_version(conn) >= 8:
+        return
+    conn.execute("""
+        CREATE TABLE project_workspaces (
+            project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            version INTEGER NOT NULL,
+            payload_json TEXT NOT NULL,
+            PRIMARY KEY(project_id, version)
+        )""")

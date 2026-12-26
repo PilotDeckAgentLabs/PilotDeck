@@ -20,9 +20,14 @@ from .validation import chart_data, field, preview_image
 
 # Insertion order is also the order of actions offered in the console.
 TRANSITIONS: dict[TaskState, dict[TaskAction, TaskState]] = {
-    "unrouted": {"route": "todo"},
-    "todo": {"assign": "assigned"},
-    "assigned": {"claim": "running", "recall": "paused"},
+    "unrouted": {"route": "todo", "assess": "unrouted"},
+    "todo": {
+        "assign": "assigned",
+        "assess": "todo",
+        "recover": "review",
+        "request": "waiting",
+    },
+    "assigned": {"claim": "running", "recall": "paused", "sent": "assigned"},
     "running": {
         "step": "running",
         "milestone": "running",
@@ -39,6 +44,9 @@ TRANSITIONS: dict[TaskState, dict[TaskAction, TaskState]] = {
 RECEIPTS = {"claim", "step", "milestone", "request", "pause", "deliver"}
 OWNER_ONLY = {"route", "approve", "deny"}
 DETAIL_REQUIRED = {
+    "sent",
+    "assess",
+    "recover",
     "step",
     "milestone",
     "pause",
@@ -86,6 +94,8 @@ def new_task(body: dict, now: str) -> TaskSnapshot:
         sourceKey=source_key,
         source=field(body, "source"),
         candidates=field(body, "candidates"),
+        area=field(body, "area", limit=120),
+        sourceDigest=field(body, "sourceDigest", limit=64),
         reason=field(body, "reason"),
         projectId=project_id,
         sessionId="",
@@ -112,13 +122,27 @@ def transition(
     target = TRANSITIONS[task["state"]].get(action)
     if target is None:
         raise TaskError("当前阶段不允许此操作", 409)
-    if action in RECEIPTS:
+    if action in RECEIPTS and not (action == "request" and task["state"] == "todo"):
         check_assignment(task, body)
     detail = field(body, "detail", action in DETAIL_REQUIRED)
     event["detail"] = detail
     if action == "route":
         task["projectId"] = field(body, "projectId", True, 200)
         event["projectId"] = task["projectId"]
+    elif action == "assess":
+        finding = field(body, "finding", True, 24)
+        if finding not in ("open", "uncertain", "in_progress"):
+            raise TaskError("核查状态应为 open、uncertain 或 in_progress")
+        task["finding"] = event["finding"] = finding
+        # Inspecting a thread does not assign it or grant access to the worker.
+        observed = field(body, "observedSessionId", limit=200)
+        task["observedSessionId"] = event["observedSessionId"] = observed
+        task["next"] = event["next"] = field(body, "next")
+    elif action == "sent":
+        check_assignment(task, body)
+        if task.get("sentAt"):
+            raise TaskError("本轮委派已记录通知", 409)
+        task["sentAt"] = event["at"]
     elif action == "assign":
         assignment = Assignment(
             sessionId=field(body, "sessionId", True, 200),
@@ -126,6 +150,17 @@ def transition(
             workspace=field(body, "workspace"),
             codexProjectId=field(body, "codexProjectId"),
         )
+        if task.get("finding") in ("uncertain", "in_progress"):
+            raise TaskError("请先核实原工作是否仍在进行，确认可委派后再登记", 409)
+        task.pop("finding", None)
+        task.pop("observedSessionId", None)
+        task.pop("recovered", None)
+        task.pop("sentAt", None)
+        task.pop("workspaceVersion", None)
+        if "workspaceVersion" in body:
+            task["workspaceVersion"] = event["workspaceVersion"] = body[
+                "workspaceVersion"
+            ]
         task.update(assignment)
         event.update(assignment)
         task["next"] = field(body, "next") or "等待项目会话领取"
@@ -136,7 +171,7 @@ def transition(
         task["next"] = field(body, "next")
         event["stage"] = task["stage"]
         event["next"] = task["next"]
-        event["artifact"] = field(body, "artifact")
+
     elif action in ("pause", "recall", "return"):
         task["next"] = detail
     elif action == "request":
@@ -166,7 +201,29 @@ def transition(
         event["approval"] = decision
         task["pending"] = None
         task["next"] = pending["resume"] if action == "approve" else detail
-    elif action == "deliver":
+        if action == "approve":
+            task.pop("sentAt", None)
+            if not task["sessionId"]:
+                target = "todo"
+        elif not task["sessionId"]:
+            task.pop("finding", None)
+    elif action in ("deliver", "recover"):
+        if action == "recover":
+            # A past result needs independent review, without a fictitious claim.
+            task.pop("finding", None)
+            task.pop("observedSessionId", None)
+            task["recovered"] = True
+            if "workspaceVersion" in body:
+                task["workspaceVersion"] = event["workspaceVersion"] = body[
+                    "workspaceVersion"
+                ]
+            if body.get("sessionId"):
+                task["sessionId"] = field(body, "sessionId", True, 200)
+                task["agent"] = field(body, "agent", True, 120)
+                task["workspace"] = event["workspace"] = field(body, "workspace")
+                task["codexProjectId"] = event["codexProjectId"] = field(
+                    body, "codexProjectId"
+                )
         delivery = Delivery(
             work=field(body, "work", True),
             result=field(body, "result", True),
@@ -195,4 +252,9 @@ def transition(
         task["report"] = report
         task["reportVersion"] = version
         task["next"] = ""
+    if action in ("step", "milestone", "assess", "request"):
+        event["artifact"] = field(body, "artifact")
+        event["effect"] = field(body, "effect")
+        event["chart"] = chart_data(body)
+        event["previewPng"] = preview_image(body)
     task["state"] = target

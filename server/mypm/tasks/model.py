@@ -9,6 +9,9 @@ TaskState = Literal[
 ]
 TaskAction = Literal[
     "route",
+    "assess",
+    "recover",
+    "sent",
     "assign",
     "claim",
     "step",
@@ -110,6 +113,13 @@ class Task(Assignment):
 
 
 class TaskSnapshot(Task, total=False):
+    area: str
+    sourceDigest: str
+    recovered: bool
+    observedSessionId: str
+    workspaceVersion: int
+    sentAt: str
+    finding: str
     workerTokenId: str
     delivery: Delivery
 
@@ -139,6 +149,11 @@ class TaskEvent(_EventHeader, total=False):
     approval: Approval | ApprovalDecision
     delivery: Delivery
     previewPng: str | None
+    workspaceVersion: int
+    finding: str
+    observedSessionId: str
+    effect: str
+    chart: Chart | None
     report: Report
 
 

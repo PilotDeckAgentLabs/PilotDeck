@@ -121,6 +121,120 @@ class SkillTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         return response.json["data"]
 
+    def test_checklist_round_and_historical_delivery(self):
+        self.run_cli("install")
+        self.cli = self.skill / "scripts/pilotdeck.py"
+        self.start_server()
+        self.env["PILOTDECK_TOKEN"] = self.issue("supervisor")["token"]
+        pid = self.run_cli("project", body={"name": "Studio"})["id"]
+        self.run_cli(
+            "set-workspace",
+            pid,
+            body=dict(version=0, sessions=[], notesPath="Studio.md", evidence="查阅"),
+        )
+        self.assertEqual(self.run_cli("workspace-history", pid)[0]["version"], 1)
+        export = subprocess.check_output(
+            [sys.executable, "-B", str(self.cli), "workspaces", "--markdown"],
+            env=self.env,
+        )
+        self.assertIn("Studio.md", export.decode())
+        original = "# Studio\n- [ ] regular\n## 高优先级\n- [ ] published ^story\n"
+        note = self.root / "plan.md"
+        note.write_text(original, encoding="utf8")
+
+        def check():
+            return self.run_cli("round", str(note))["checklist"][0]
+
+        item = check()
+        self.assertEqual(item["match"], "unmatched")
+        self.assertEqual(item["projectHints"], [pid])
+        self.assertEqual(item["priorityHint"], "high")
+        tid = self.run_cli(
+            "create",
+            "--project",
+            pid,
+            body=dict(
+                title="published",
+                goal="verify",
+                sourceKey=item["sourceKey"],
+                sourceDigest=item["sourceDigest"],
+            ),
+        )["id"]
+        self.assertEqual(check()["match"], "tracked")
+        self.run_cli(
+            "act",
+            tid,
+            body=dict(
+                action="recover",
+                version=1,
+                detail="checked archive",
+                agent="writer",
+                sessionId="previous",
+                work="wrote",
+                result="published",
+                artifact="post.md",
+                verification="read",
+            ),
+        )
+        self.assertEqual(check()["state"], "review")
+        self.run_cli(
+            "act",
+            tid,
+            body=dict(
+                action="finalize", version=2, summary="accepted", checks="verified"
+            ),
+        )
+        self.assertEqual(
+            [e["action"] for e in self.run_cli("get", tid)["events"]],
+            ["create", "recover", "finalize"],
+        )
+        self.assertEqual(check()["match"], "cleanup_review")
+        self.assertEqual(note.read_text(encoding="utf8"), original)
+        for changed, expected in (
+            (original.replace("published", "changed"), "changed"),
+            (original + "- [ ] other ^story", "duplicate"),
+            (original + "  - [ ] child", "check_context"),
+        ):
+            note.write_text(changed, encoding="utf8")
+            self.assertEqual(check()["match"], expected)
+
+    def test_handoff_and_png(self):
+        import base64
+
+        self.start_server()
+        self.env["PILOTDECK_TOKEN"] = self.issue("supervisor")["token"]
+        pid = self.run_cli("project", body={"name": "A"})["id"]
+        tid = self.run_cli(
+            "create", "--project", pid, body=dict(title="test", goal="review")
+        )["id"]
+        self.run_cli(
+            "act", tid, body=dict(action="assign", version=1, sessionId="a", agent="a")
+        )
+        message = self.run_cli(
+            "handoff", tid, body=dict(scope="edit", stop="publish", replyTo="lead")
+        )
+        self.assertFalse(message["sent"])
+        self.assertEqual(message["assignment"]["version"], 2)
+        self.assertEqual(self.run_cli("round")["queues"]["notify"], [tid])
+        query = ("--project", pid, "--session", "a")
+        self.run_cli(
+            "act", tid, *query, body=dict(action="sent", version=2, detail="receipt")
+        )
+        self.run_cli("handoff", tid, body={}, error="重复")
+        self.run_cli("act", tid, *query, body=dict(action="claim", version=3))
+        png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="
+        path = self.root / "demo.png"
+        path.write_bytes(base64.b64decode(png))
+        self.run_cli(
+            "act",
+            tid,
+            *query,
+            "--png",
+            str(path),
+            body=dict(action="milestone", version=4, detail="preview"),
+        )
+        self.assertEqual(self.run_cli("get", tid)["events"][-1]["previewPng"], png)
+
     def test_installed_client_lifecycle(self):
         self.run_cli("install")
         self.cli = self.skill / "scripts/pilotdeck.py"

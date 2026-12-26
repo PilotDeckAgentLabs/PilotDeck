@@ -48,7 +48,9 @@ def seed():
     act(t, "request", kind="人工登录", detail="请在内容平台完成登录", resume="继续导出本周数据")
     start(new("起草社区答疑", "整理重复率较高的问题。"))
     t = start(new("本周读者反馈分析", "从社区留言中找出下一期值得展开的主题。", acceptance="附分类依据和来源表"))
-    t = act(t, "milestone", stage="分析", detail="已完成去重与主题分类", artifact="studio/feedback.csv")
+    t = act(t, "milestone", stage="分析", detail="已完成去重与主题分类", artifact="studio/feedback.csv",
+            effect="排除重复反馈", chart=dict(unit="条", period="本周", source="studio/feedback.csv",
+            points=[dict(label="去重后", value=36)]))
     t = act(t, "deliver", work="筛选留言，按主要诉求归类。", verification="复核样本共 36 条。",
             result="整理了三类反馈和一份选题候选清单。", artifact="studio/summary.csv\nhttps://example.org/",
             value="适合作为访谈线索。", chart=dict(unit="条", period="本周", source="studio/summary.csv",
@@ -142,6 +144,52 @@ def check_agent_access(page, base, project, output):
     page.get_by_role("link", name="任务中心", exact=True).click()
 
 
+def check_workspaces(page, base, project, output):
+    page.goto(base + "/workspaces?project=" + project)
+    page.get_by_role("button", name="编辑映射").click()
+    form = page.locator(".directory form")
+    form.get_by_label("事项方向").fill("内容创作")
+    form.get_by_label("本机工程目录").fill("/work/studio")
+    form.get_by_label("项目笔记路径").fill("Notes/Studio")
+    form.get_by_label("Codex 工程标识").fill("studio-local")
+    form.get_by_label("核对依据").fill("已核对工程目录和会话职责")
+    for i, status in enumerate(("confirmed", "candidate")):
+        form.get_by_role("button", name="添加会话").click()
+        row = form.locator("fieldset").nth(i)
+        row.get_by_label("Agent 名称").fill(["编辑", "校对"][i])
+        row.get_by_label("会话 ID").fill("00000000-0000-4000-8000-00000000000" + str(i + 2))
+        row.get_by_label("负责事项").fill(["编辑每周通讯", "审核素材范围"][i])
+        row.get_by_label("归属状态").select_option(status)
+    form.get_by_role("button", name="保存映射").click()
+    page.get_by_role("button", name="版本记录").click()
+    page.locator("article details").first.wait_for()
+    page.get_by_label("搜索工作空间").fill("校对")
+    assert page.locator(".directory .task-row").count() == 1
+    for width in (390, 1440):
+        page.set_viewport_size(dict(width=width, height=980))
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    if output:
+        page.locator(".toast.show").wait_for(state="hidden")
+        page.screenshot(path=output / "pilotdeck-workspaces.png", full_page=True, animations="disabled")
+    page.locator(".queues button").filter(has_text="可委派").click()
+    page.locator(".queue a").filter(has_text="整理素材授权范围").click()
+    page.get_by_role("button", name="登记委派", exact=True).click()
+    form = page.locator("article form")
+    selector = form.get_by_label("工作空间")
+    selector.wait_for()
+    assert selector.locator("option").count() == 2
+    selector.select_option(index=1)
+    assert form.get_by_label("执行 Agent").input_value() == "编辑"
+    assert form.get_by_label("工程目录").input_value() == "/work/studio"
+    form.get_by_role("button", name="确认登记委派").click()
+    page.locator("article .assigned").wait_for()
+    page.get_by_role("button", name="记录已通知", exact=True).click()
+    form.get_by_label("说明 / 理由").fill("模拟宿主回执")
+    form.get_by_role("button", name="确认记录已通知").click()
+    page.get_by_text("模拟宿主回执", exact=True).wait_for()
+    assert not page.get_by_role("button", name="记录已通知", exact=True).count()
+
+
 def inspect(page, base, project, output):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -195,6 +243,8 @@ def inspect(page, base, project, output):
     page.locator("nav button").last.click()
     page.locator(".task-row").first.click()
     page.locator("figure progress").nth(2).wait_for()
+    page.locator(".timeline figure progress").first.wait_for()
+    assert "排除重复反馈" in page.locator(".timeline").inner_text()
     details = []
     page.on("request", lambda r: details.append(r.url) if "/api/tasks/" in r.url and "/board" not in r.url else None)
     with page.expect_response(lambda r: "/api/tasks/board" in r.url):
@@ -225,6 +275,7 @@ def inspect(page, base, project, output):
     page.locator("article form .primary").click()
     page.locator("article .todo").wait_for()
     check_agent_access(page, base, project, output)
+    check_workspaces(page, base, project, output)
     page.get_by_role("button", name="退出", exact=True).click()
     page.wait_for_url(base + "/login")
     assert not errors, errors
@@ -270,6 +321,8 @@ def run():
                         session.update(user_id="member", username="Member", role="user")
                     assert member.get("/api/tasks/board").status_code == 401
                     page.context.add_cookies([dict(name=name, value=member.get_cookie(name).value, url=base)])
+                page.goto(base + "/workspaces")
+                page.wait_for_url(base + "/projects")
                 page.goto(base + "/access")
                 page.wait_for_url(base + "/projects")
                 assert not page.get_by_role("link", name="Agent 接入").count()

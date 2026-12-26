@@ -77,6 +77,18 @@ BOARD_COLUMNS = """
     created_at AS createdAt, updated_at AS updatedAt, parent_id AS parentId,
     json_extract(payload_json,'$.title') AS title,
     json_extract(payload_json,'$.goal') AS goal,
+    source_key AS sourceKey,
+    json_extract(payload_json,'$.sourceDigest') AS sourceDigest,
+    json_extract(payload_json,'$.area') AS area,
+    json_extract(payload_json,'$.workspaceVersion') AS workspaceVersion,
+    CASE WHEN state='assigned' AND json_extract(payload_json,'$.workspaceVersion') IS NOT NULL
+         THEN json_extract(payload_json,'$.workspaceVersion') IS NOT
+            (SELECT max(w.version) FROM project_workspaces w WHERE w.project_id=tasks.project_id)
+         ELSE 0 END AS mappingChanged,
+    json_extract(payload_json,'$.sentAt') AS sentAt,
+    json_extract(payload_json,'$.finding') AS finding,
+    json_extract(payload_json,'$.observedSessionId') AS observedSessionId,
+    json_extract(payload_json,'$.reportVersion') AS reportVersion,
     json_extract(payload_json,'$.agent') AS agent,
     json_extract(payload_json,'$.stage') AS stage,
     json_extract(payload_json,'$.next') AS next,

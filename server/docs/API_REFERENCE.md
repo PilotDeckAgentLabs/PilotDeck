@@ -51,6 +51,24 @@ Task endpoints require an admin session (owner), a configured supervisor token o
 | `GET /api/tasks/<id>` | Snapshot, ordered `events` and role-specific `availableActions`. Workers must supply matching project and session parameters. |
 | `POST /api/tasks/<id>/actions` | Submit `action`, current `version` and action fields. Execution receipts require matching project and session. Only the owner can route or decide approvals. Reload on HTTP 409. |
 
+### Supervisor workflow
+
+Owner and supervisor only. A project-scoped credential sees its own project. Requests for a different project and worker access return 403. The [Skill walkthrough](../../pilotdeck-skill/references/supervision.md) includes sample payloads.
+
+| Method and path | Contract |
+| --- | --- |
+| `GET /api/tasks/workspaces?projectId=ID` | Optional filter. Includes projects with no mapping at version 0. |
+| `PUT /api/tasks/workspaces/<projectId>` | Full mapping with current integer version, area, workspace, notesPath, codexProjectId, evidence and sessions. Each session has sessionId, agent, responsibility and status (candidate, confirmed, inactive). Identical current values preserve the version. Stale writes return 409. |
+| `GET /api/tasks/workspaces/<projectId>/history` | Prior and current revisions, newest first. |
+| `GET /api/tasks/round?projectId=ID` | Optional filter. One read transaction returns asOf, workspaces, tasks, queues of task IDs and recommended ID or null. stale overlaps assigned/running after 24 hours. No dispatch or scheduling. |
+
+Create tasks with optional area, sourceKey and sourceDigest from the local scan. All actions below require the latest task version.
+
+- `assess` records detail and finding (open, uncertain, in_progress) before assignment. Optional `observedSessionId` links a thread inspected as evidence without granting worker access. The latter two block recommendation and assignment. `recover` moves a routed todo to review with provenance in detail and the normal delivery fields. It creates no worker grant.
+- On a mapped project, `assign` requires workspaceVersion and a confirmed sessionId. A changed mapping blocks a pending claim. Check the external session and recall before reassigning. Projects without mappings still accept manual assignments. `sent` records a confirmed notification once per pending handoff with projectId, sessionId and detail.
+- A supervisor or owner can `request` before assignment. Owner approval restores todo. During execution it restores assigned for a fresh claim. Denial pauses the task.
+- `assess`, `step`, `milestone` and `request` accept artifact, effect, chart and previewPng. Delivery and recovery also accept chart and previewPng. Inline images live only in the task event history.
+
 ## API Endpoints Overview
 
 | Category | Endpoint | Method | Auth |

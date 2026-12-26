@@ -27,6 +27,12 @@ const router = createRouter({
       meta: { requiresAuth: true, ownerOnly: true }
     },
     {
+      path: '/workspaces',
+      name: 'workspaces',
+      component: () => import('../features/tasks/WorkspacesPage.vue'),
+      meta: { requiresAuth: true, ownerOnly: true }
+    },
+    {
       path: '/access',
       name: 'access',
       component: () => import('../features/access/AccessPage.vue'),

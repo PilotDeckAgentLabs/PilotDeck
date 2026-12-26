@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import EvidenceChart from './EvidenceChart.vue'
 import type { Report } from './model'
 import { time } from './presentation'
 
@@ -13,7 +14,6 @@ function safeLink(line: string) {
       ? u.href : undefined
   } catch { return undefined }
 }
-function maximum(r: Report) { return Math.max(1, ...r.chart!.points.map(p => p.value)) }
 function printReport() { window.print() }
 </script>
 
@@ -31,13 +31,7 @@ function printReport() { window.print() }
         <h2>{{ report.summary }}</h2><p>{{ report.checks }}</p>
       </div>
       <p v-if="report.change">修订说明　{{ report.change }}</p>
-      <figure v-if="report.chart">
-        <figcaption>{{ report.chart.period }} · 单位 {{ report.chart.unit }}</figcaption>
-        <div class="meter" v-for="(point,i) in report.chart.points" :key="i">
-          <span>{{ point.label }}</span><progress :aria-label="point.label" :value="point.value" :max="maximum(report)"></progress>{{ point.value }}
-        </div>
-        <small>来源　{{ report.chart.source }}</small>
-      </figure>
+      <EvidenceChart v-if="report.chart" :chart="report.chart" />
       <h3>交付成果</h3><p>{{ report.result }}</p>
       <div v-for="(line,i) in report.artifact.split('\n')" :key="i" class="artifact">
         <a v-if="safeLink(line)" :href="safeLink(line)" target="_blank" rel="noopener noreferrer">{{ line }} ↗</a>

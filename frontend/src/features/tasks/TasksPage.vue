@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { useToast } from '../../composables/useToast'
 import { createTask } from './api'
 import type { TaskSnapshot, NewTask } from './model'
-import { time, priorities, states } from './presentation'
+import { time, priorities, states, findings } from './presentation'
 import { useTaskBoard } from './useTaskBoard'
 import { useTaskFilters } from './useTaskFilters'
 import ConsoleHeader from '../../components/ConsoleHeader.vue'
@@ -15,7 +15,7 @@ const { project, projects, tasks, selected, name: projectName, needsFollowup, er
 const { bucket, state, search, sort, tabs, visible, recommended, distribution } = useTaskFilters(tasks, projectName)
 const busy = ref(false)
 const dialog = ref<HTMLDialogElement>()
-const emptyTaskDraft = (): NewTask => ({ title: '', goal: '', acceptance: '', priority: 'medium', projectId: '', parentId: '' })
+const emptyTaskDraft = (): NewTask => ({ area: '', title: '', goal: '', acceptance: '', priority: 'medium', projectId: '', parentId: '' })
 const draft = ref(emptyTaskDraft())
 const attention = computed(() => visible.value.filter(t => ['waiting','unrouted','paused','review'].includes(t.state) || needsFollowup(t)))
 
@@ -80,12 +80,15 @@ async function saveTask() {
           </div>
           <button v-for="t in visible" :key="t.id" class="task-row" :class="{chosen: selected?.id===t.id}" @click="openTask(t.id)">
             <div class="row"><span class="badge" :class="t.state">{{ states[t.state] }}</span>
+              <small v-if="t.finding">{{ findings[t.finding] }}</small>
+              <small v-if="t.mappingChanged" class="high">映射已变化</small>
+              <small v-else-if="t.state==='assigned'">{{ t.sentAt ? '已通知' : t.lastAction==='approve' ? '待恢复' : '通知待核实' }}</small>
               <small class="priority" :class="t.priority">{{ priorities[t.priority] }}优先</small>
               <small v-if="needsFollowup(t)" class="high" title="超过 24 小时未更新">待跟进</small>
               <span class="space"></span><small>{{ time(t.updatedAt).slice(5) }}</small>
             </div>
             <strong>{{ t.title }}</strong>
-            <div class="clip" :title="t.sessionId">{{ projectName(t.projectId) }} · {{ t.agent || '未委派' }} {{ t.stage }}
+            <div class="clip" :title="t.sessionId">{{ projectName(t.projectId) }} {{ t.area }} · {{ t.agent || '未委派' }} {{ t.stage }}
               <span v-if="t.sessionId"> · {{ t.sessionId }}</span>
             </div>
             <div v-if="['step','milestone'].includes(t.lastAction)" class="clip">{{ t.lastDetail }}</div>
@@ -150,6 +153,7 @@ async function saveTask() {
         </select></label>
         <label>优先级<select v-model="draft.priority"><option v-for="(label,key) in priorities" :key="key" :value="key">{{ label }}</option></select></label>
         <label>目标<textarea required v-model="draft.goal"></textarea></label>
+        <label>事项方向<textarea rows="1" maxlength="120" v-model="draft.area" placeholder="例如 内容创作、用户研究"></textarea></label>
         <label>验收标准<textarea v-model="draft.acceptance"></textarea></label>
         <div class="row"><button type="button" @click="dialog?.close()">取消</button>
           <button class="primary" :disabled="busy">创建任务</button></div>

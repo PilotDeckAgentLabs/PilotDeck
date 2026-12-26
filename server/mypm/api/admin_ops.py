@@ -56,6 +56,7 @@ def _prepare_snapshot(path: str) -> bool:
             migrate(conn)
             conn.execute("SELECT id FROM projects LIMIT 0")
             conn.execute("SELECT state,version FROM tasks LIMIT 0")
+            conn.execute("SELECT project_id,version,payload_json FROM project_workspaces LIMIT 0")
             conn.execute("SELECT action FROM task_events LIMIT 0")
             # Restoring an old snapshot must not resurrect revoked credentials.
             with conn:

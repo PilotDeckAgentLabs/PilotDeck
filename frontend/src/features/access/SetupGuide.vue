@@ -54,7 +54,7 @@ async function copy(value: string) {
       </li>
       <li>
         <strong>从一项待办开始</strong>
-        <p>让主管用 <code>scan</code> 在本地读取授权的 Markdown 清单，核对后逐项建任务。登记委派后仍需在宿主中通知项目会话。</p>
+        <p>先在 <RouterLink to="/workspaces">工作空间</RouterLink> 核对项目与会话。主管使用 <code>round checklist.md</code> 逐轮核查，执行方使用 <code>inbox</code>。宿主负责定时调用与发送，经确认后用 <code>sent</code> 记回执。</p>
         <RouterLink to="/tasks">前往任务中心 →</RouterLink>
       </li>
     </ol>

@@ -15,6 +15,7 @@ const { currentTheme, toggleTheme } = useTheme()
       </RouterLink>
       <div class="links" role="navigation" aria-label="主导航">
         <RouterLink v-if="auth.isOwner" to="/tasks">任务中心</RouterLink>
+        <RouterLink v-if="auth.isOwner" to="/workspaces">工作空间</RouterLink>
         <RouterLink to="/projects">项目</RouterLink>
         <RouterLink v-if="auth.isOwner" to="/access">Agent 接入</RouterLink>
       </div>
