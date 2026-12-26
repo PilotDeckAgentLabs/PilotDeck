@@ -5,7 +5,9 @@
     <!-- Header: Title and Status/Priority -->
     <div class="card-header" :class="{ 'with-handle': showDragHandle }">
       <div class="header-main">
-        <h3 class="project-name" :title="project.name">{{ project.name }}</h3>
+        <h3 class="project-name">
+          <button type="button" :title="project.name" :aria-label="'查看项目详情 · ' + project.name">{{ project.name }}</button>
+        </h3>
         <div class="badges">
           <span class="badge priority-badge" :class="`priority-${project.priority}`">
             {{ priorityLabels[project.priority] || project.priority }}
@@ -17,14 +19,17 @@
           <span class="status-dot"></span>
           {{ statusLabels[project.status] || project.status }}
         </span>
-        <span v-if="project.category" class="category-tag">{{ project.category }}</span>
+        <span v-if="project.category" class="category-tag" :title="project.category">{{ project.category }}</span>
+        <RouterLink v-if="auth.isOwner" class="project-tasks-link" draggable="false"
+          :to="{ path: '/tasks', query: { project: project.id } }"
+          :aria-label="'查看任务 · ' + project.name" @click.stop>查看任务 →</RouterLink>
       </div>
     </div>
 
     <!-- Body: Description with fixed space -->
     <div class="card-body">
       <p class="project-desc" :class="{ 'no-desc': !project.description }">
-        {{ project.description || '暂无项目内容描述...' }}
+        {{ project.description || '暂无项目描述' }}
       </p>
     </div>
 
@@ -41,7 +46,8 @@
 
     <!-- Footer: ID and Finance -->
     <div class="card-footer">
-      <div
+      <button
+        type="button"
         class="project-id-mini"
         @click.stop="copyId"
         :class="{ copied: copied }"
@@ -50,7 +56,7 @@
         <span class="id-hash">#</span>
         <span class="id-value">{{ project.id.slice(0, 8) }}</span>
         <span class="copy-tooltip" v-if="copied">已复制</span>
-      </div>
+      </button>
 
       <div class="finance-summary">
         <div class="finance-item cost">
@@ -69,6 +75,9 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useAuthStore } from '../../stores/auth'
+import { priorityLabels } from '../../api/priority'
+import { statusLabels } from './model'
 import type { Project } from './model'
 
 const props = defineProps<{
@@ -80,10 +89,8 @@ defineEmits<{
   click: [project: Project]
 }>()
 
+const auth = useAuthStore()
 const copied = ref(false)
-
-import { priorityLabels } from '../../api/priority'
-import { statusLabels } from './model'
 
 function formatMoney(value: number): string {
   return value.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
@@ -116,7 +123,8 @@ async function copyId(event: Event) {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  height: 280px;
+  min-height: 280px;
+  height: 100%;
 }
 
 .card-drag-handle {
@@ -165,10 +173,21 @@ async function copyId(event: Event) {
   color: var(--text-primary);
   line-height: 1.4;
   flex: 1;
+  min-width: 0;
+}
+
+.project-name button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  max-width: 100%;
   white-space: normal;
   word-break: break-word;
 }
@@ -184,7 +203,10 @@ async function copyId(event: Event) {
 }
 
 .category-tag {
-  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
   color: var(--text-muted);
   background: var(--bg-secondary);
   padding: 2px 6px;
@@ -210,8 +232,7 @@ async function copyId(event: Event) {
 
 .project-desc.no-desc {
   color: var(--text-muted);
-  font-style: italic;
-  opacity: 0.6;
+  font-size: 13px;
 }
 
 .card-progress {
@@ -256,6 +277,8 @@ async function copyId(event: Event) {
 }
 
 .card-footer {
+  flex-wrap: wrap;
+  gap: 6px;
   border-top: 1px solid var(--border-color);
   padding-top: 12px;
   display: flex;
@@ -266,13 +289,14 @@ async function copyId(event: Event) {
 }
 
 .project-id-mini {
+  border: none;
+  background: none;
   display: inline-flex;
   align-items: center;
   gap: 2px;
   font-family: 'SF Mono', 'Roboto Mono', monospace;
   font-size: 11px;
   color: var(--text-muted);
-  opacity: 0.6;
   cursor: pointer;
   transition: all 0.2s;
   padding: 4px 0;
@@ -292,8 +316,8 @@ async function copyId(event: Event) {
   position: absolute;
   top: -24px;
   left: 0;
-  background: var(--primary-color);
-  color: white;
+  background: var(--accent);
+  color: var(--card-bg);
   padding: 2px 6px;
   border-radius: 4px;
   font-size: 10px;
@@ -319,7 +343,7 @@ async function copyId(event: Event) {
 }
 
 .fin-label {
-  font-size: 9px;
+  font-size: 11px;
   color: var(--text-muted);
   text-transform: uppercase;
   font-weight: 500;
@@ -333,7 +357,7 @@ async function copyId(event: Event) {
 }
 
 .finance-item.revenue .fin-value {
-  color: var(--success-color);
+  color: var(--accent);
 }
 
 .badge {
@@ -347,6 +371,7 @@ async function copyId(event: Event) {
 }
 
 .status-badge {
+  flex-shrink: 0;
   gap: 4px;
 }
 

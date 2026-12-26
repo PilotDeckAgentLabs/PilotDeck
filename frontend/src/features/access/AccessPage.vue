@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref, shallowRef } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import ConsoleHeader from '../../components/ConsoleHeader.vue'
 import { ApiError } from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
@@ -15,10 +15,15 @@ import './access.css'
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 const toast = useToast()
 const tokens = ref<AgentToken[]>([])
 const projects = shallowRef<ProjectOption[]>([])
+const credentials = ref<HTMLElement>()
 const issuer = ref<InstanceType<typeof TokenIssuer>>()
+const guide = ref<InstanceType<typeof SetupGuide>>()
+const projectId = computed(() => projects.value.find(project => project.id === route.query.project)?.id)
+const taskId = computed(() => typeof route.query.task === 'string' ? route.query.task : undefined)
 const dialog = ref<HTMLDialogElement>()
 const mode = ref<'audit' | 'revoke'>('audit')
 const selected = ref<AgentToken>()
@@ -37,9 +42,9 @@ function scope(id: string | null) {
 function checkSession(reason: unknown) {
   if (reason instanceof ApiError && reason.statusCode === 401) {
     auth.setUser(null)
-    router.replace('/login')
+    router.replace({ name: 'login', query: { page: 'access', project: projectId.value, task: taskId.value } })
   }
-  return String(reason)
+  return reason instanceof Error ? reason.message : '暂时无法读取授权，请稍后重试。'
 }
 
 async function refresh() {
@@ -56,6 +61,12 @@ async function refresh() {
   }
 }
 onMounted(refresh)
+
+async function showLatestUsage() {
+  await refresh()
+  credentials.value?.focus({ preventScroll: true })
+  credentials.value?.scrollIntoView({ block: 'start' })
+}
 
 async function open(token: AgentToken, action: 'audit' | 'revoke') {
   selected.value = token
@@ -92,23 +103,29 @@ async function revoke() {
       <button class="primary" :disabled="loading || !!error" @click="issuer?.open()">＋ 创建 Token</button>
     </ConsoleHeader>
     <main>
-      <h1>Agent 接入</h1>
-      <p class="subtitle">为主管和项目执行方分别授权，按任务追踪进度与交付。</p>
+      <div class="line">
+        <h1>Agent 接入</h1>
+        <RouterLink v-if="taskId" :to="{name: 'tasks', query: {project: projectId, task: taskId}}">← 返回当前任务</RouterLink>
+      </div>
+      <p class="subtitle">为每个 Agent 单独授权，在运行环境中安装 Skill 并验证身份。</p>
       <div class="columns">
-        <section class="surface credentials">
+        <section ref="credentials" aria-label="API Token" tabindex="-1" class="surface credentials">
           <div class="line">
-            <h2>API Token</h2>
-            <small v-if="!loading && !error">{{ tokens.length }} 条记录</small>
+            <h2>API Token <small v-if="tokens.length && !loading && !error">{{ tokens.length }} 条记录</small></h2>
+            <button class="guide-link" @click="guide?.showSetup(false)">查看接入指引 ↓</button>
           </div>
-          <p v-if="error" role="alert">{{ error }} · 请刷新后重试</p>
+          <div v-if="error" role="alert" class="line">
+            {{ error }} <button @click="refresh">重新加载</button>
+          </div>
           <p v-else-if="loading" role="status">正在加载…</p>
           <div v-else-if="!tokens.length" class="first">
             <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
               <path d="M13 11a5.5 5.5 0 1 1 3 3l-2 2h-3v3H8v2H3v-4z" />
               <circle cx="18" cy="6" r="1" />
             </svg>
-            <h3>为第一个 Agent 授权</h3>
-            <p>限定角色、项目和有效期。每个 Token 可单独吊销。</p>
+            <h3>接入第一个 Agent</h3>
+            <p>主管安排任务并验收成果。执行方领取任务并回报进度。</p>
+            <p v-if="!projects.length">只想授权一个项目？<RouterLink to="/projects">先创建项目 →</RouterLink></p>
             <button class="primary" @click="issuer?.open()">创建第一个 Token</button>
           </div>
           <template v-else>
@@ -118,7 +135,7 @@ async function revoke() {
                 <span class="state" :class="tokenState(token)">{{ states[tokenState(token)] }}</span>
               </div>
               <p class="policy">{{ token.role === 'worker' ? '执行方' : '主管' }} · {{ scope(token.projectId) }}</p>
-              <small>ID　<code>{{ token.id }}</code></small>
+              <details><summary>查看 Token ID</summary><code>{{ token.id }}</code></details>
               <dl>
                 <div><dt>创建时间</dt><dd>{{ time(token.createdAt) }}</dd></div>
                 <div><dt>最后使用</dt><dd>{{ token.lastUsedAt ? time(token.lastUsedAt) : '尚未使用' }}</dd></div>
@@ -126,6 +143,8 @@ async function revoke() {
                 <div v-else><dt>到期时间</dt><dd>{{ token.expiresAt ? time(token.expiresAt) : '长期有效' }}</dd></div>
               </dl>
               <div class="buttons">
+                <button v-if="!token.lastUsedAt && tokenState(token) === 'active'" class="setup-link"
+                  @click="guide?.showSetup()">配置并验证 →</button>
                 <button :disabled="busy" @click="open(token,'audit')">使用记录</button>
                 <button v-if="!token.revokedAt" class="danger" :disabled="busy" @click="open(token,'revoke')">吊销</button>
               </div>
@@ -133,10 +152,11 @@ async function revoke() {
           </template>
           <footer>这里只展示通过控制台签发的 Token。环境变量中的旧凭据需要在服务端维护。</footer>
         </section>
-        <SetupGuide />
+        <SetupGuide ref="guide" :project-id="projectId" :task-id="taskId" @refresh="showLatestUsage" :loading="loading" />
       </div>
     </main>
-    <TokenIssuer ref="issuer" :projects="projects" @issued="tokens.unshift($event)" />
+    <TokenIssuer ref="issuer" :projects="projects" :project-id="projectId"
+      @issued="tokens.unshift($event)" @saved="guide?.showSetup()" />
     <dialog ref="dialog" :class="mode" aria-labelledby="dialog-heading" @cancel="busy && $event.preventDefault()">
       <h2 id="dialog-heading">{{ mode === 'audit' ? '使用记录' : '吊销 Token' }} · {{ selected?.name }}</h2>
       <small>ID　{{ selected?.id }}</small>
@@ -144,7 +164,7 @@ async function revoke() {
       <template v-if="mode === 'audit'">
         <p v-if="busy" role="status">正在加载…</p>
         <template v-else-if="!dialogError">
-          <p v-if="!entries.length">暂无使用记录</p>
+          <p v-if="!entries.length">暂无使用记录。请在 Agent 运行环境中验证身份，再刷新授权列表。</p>
           <template v-else>
             <p>最近 {{ entries.length }} 条记录，最多显示 100 条。</p>
             <ol>

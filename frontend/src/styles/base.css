@@ -5,7 +5,7 @@ html, body {
 
 body {
   margin: 0;
-  font-family: 'Manrope', 'Noto Sans SC', 'Segoe UI', sans-serif;
+  font-family: 'Manrope', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', 'Noto Sans SC', sans-serif;
   background: var(--bg-gradient);
   color: var(--text-primary);
   line-height: 1.6;
@@ -43,6 +43,17 @@ a {
 
 button {
   font-family: inherit;
+}
+
+button:not(:disabled), summary { cursor: pointer }
+button:disabled { cursor: not-allowed }
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+[data-theme='dark'] { color-scheme: dark }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important }
 }
 
 /* Fade Transition */

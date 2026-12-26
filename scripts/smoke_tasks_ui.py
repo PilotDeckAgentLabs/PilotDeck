@@ -88,8 +88,13 @@ def check_agent_access(page, base, project, output):
     with page.expect_download() as skill:
         page.get_by_role("link", name="下载 PilotDeck Skill").click()
     assert skill.value.suggested_filename == "pilotdeck-skill.zip" and not skill.value.failure()
+    menu = page.get_by_role("button", name="更多操作", exact=True)
+    if menu.is_visible():
+        menu.click()
     page.get_by_role("button", name="深色", exact=True).click()
     assert page.locator("html").get_attribute("data-theme") == "dark"
+    if menu.is_visible():
+        menu.click()
     page.get_by_role("button", name="浅色", exact=True).click()
     page.get_by_role("button", name="＋ 创建 Token").click()
     dialog = page.locator("dialog[open]")
@@ -123,6 +128,7 @@ def check_agent_access(page, base, project, output):
         page.mouse.move(1, 1)
         page.screenshot(path=output / "pilotdeck-access.png", animations="disabled")
     page.get_by_role("link", name="任务中心", exact=True).click()
+    page.get_by_role("link", name="跨项目任务", exact=True).click()
     page.locator(".task-row").filter(has_text="更新每周通讯").click()
     page.get_by_role("button", name="登记委派", exact=True).click()
     form = page.locator("article form")
@@ -138,6 +144,19 @@ def check_agent_access(page, base, project, output):
     assert identity["id"] in page.locator("article").inner_text()
     link = page.get_by_role("link", name="在 Codex 中打开执行会话")
     assert link.get_attribute("href") == "codex://threads/" + thread
+    page.get_by_role("button", name="手动干预").click()
+    page.get_by_role("button", name="暂停委派", exact=True).click()
+    form.get_by_label("说明 / 理由").fill("已确认原会话停止")
+    form.get_by_role("button", name="确认暂停委派").click()
+    page.get_by_role("button", name="重新委派").click()
+    binding = form.get_by_label("绑定执行方 Token")
+    binding.locator("option").filter(has_text="项目执行方").wait_for(state="attached")
+    assert binding.input_value() == identity["id"]
+    form.get_by_label("执行会话 ID").fill("changed-session")
+    assert form.get_by_role("button", name="确认登记委派").is_disabled()
+    form.get_by_label("执行会话 ID").fill(thread)
+    assert binding.input_value() == identity["id"]
+    form.get_by_role("button", name="取消").click()
     page.get_by_role("link", name="Agent 接入", exact=True).click()
     token.get_by_role("button", name="吊销").click()
     dialog.get_by_role("button", name="确认吊销").click()
@@ -148,7 +167,7 @@ def check_agent_access(page, base, project, output):
 
 def check_workspaces(page, base, project, output):
     page.goto(base + "/workspaces?project=" + project)
-    page.get_by_role("button", name="编辑映射").click()
+    page.get_by_role("button", name="配置执行会话").click()
     form = page.locator(".directory form")
     form.get_by_label("事项方向").fill("内容创作")
     form.get_by_label("本机工程目录").fill("/work/studio")
@@ -162,7 +181,7 @@ def check_workspaces(page, base, project, output):
         row.get_by_label("会话 ID").fill("00000000-0000-4000-8000-00000000000" + str(i + 2))
         row.get_by_label("负责事项").fill(["编辑每周通讯", "审核素材范围"][i])
         row.get_by_label("归属状态").select_option(status)
-    form.get_by_role("button", name="保存映射").click()
+    form.get_by_role("button", name="保存工作空间").click()
     page.get_by_role("button", name="版本记录").click()
     page.locator("article details").first.wait_for()
     page.get_by_label("搜索工作空间").fill("校对")
@@ -192,6 +211,26 @@ def check_workspaces(page, base, project, output):
     assert not page.get_by_role("button", name="记录已通知", exact=True).count()
 
 
+def check_missing_session(page, base):
+    pid = cli("project", name="尚无执行方的项目")["id"]
+    task = cli("create", title="核实会话范围", goal="确认接收人", projectId=pid)
+    candidate = dict(sessionId="demo", agent="校对", responsibility="审核", status="candidate")
+    response = page.request.put(base + "/api/tasks/workspaces/" + pid, data=dict(
+        version=0, workspace="/work", notesPath="notes", codexProjectId="pending",
+        area="内容", sessions=[candidate], evidence="仅找到候选"))
+    assert response.ok
+    page.goto(base + "/tasks?task=" + task["id"])
+    page.get_by_role("button", name="登记委派", exact=True).click()
+    form = page.locator("article form")
+    link = form.get_by_role("link", name="去确认执行会话")
+    link.wait_for()
+    assert not form.get_by_role("button", name="确认登记委派").count()
+    link.click()
+    page.locator(".return-task").click()
+    page.locator("#task-heading").filter(has_text="核实会话范围").wait_for()
+    assert cli("get", task["id"])["version"] == 1
+
+
 def check_long_approval(page, base, project):
     requests = []
     for title in ("核对摘要", "核对图表"):
@@ -208,6 +247,9 @@ def check_long_approval(page, base, project):
     page.locator("#task-heading").filter(has_text="核对图表").wait_for()
     assert page.locator("#task-heading").evaluate("el => el.getBoundingClientRect().top >= 0")
     page.set_viewport_size(dict(width=390, height=844))
+    page.get_by_role("button", name="前往处理").click()
+    assert page.get_by_role("button", name="批准本次申请").evaluate(
+        "el => el === document.activeElement && el.getBoundingClientRect().bottom <= innerHeight")
     page.get_by_role("button", name="批准本次申请").click()
     form = page.locator("article form")
     assert "核对图表" in form.inner_text()
@@ -216,6 +258,14 @@ def check_long_approval(page, base, project):
     assert form.locator(".primary").evaluate("el => el.getBoundingClientRect().bottom <= innerHeight")
     form.get_by_role("button", name="取消").click()
     assert cli("get", requests[1]["id"])["state"] == "waiting"
+    page.get_by_role("button", name="驳回", exact=True).click()
+    form.get_by_label("说明 / 理由").fill("本次不再执行")
+    form.get_by_role("button", name="确认驳回本次申请").click()
+    page.locator("article .paused").wait_for()
+    page.get_by_role("button", name="← 列表").click()
+    page.locator("nav button").filter(has_text="待我处理").click()
+    page.locator(".task-row").filter(has_text="核对摘要").wait_for()
+    assert not page.locator(".task-row").filter(has_text="核对图表").count()
 
 
 def inspect(page, base, project, output):
@@ -224,8 +274,28 @@ def inspect(page, base, project, output):
     page.set_default_timeout(5000)
     page.goto(base)
     page.wait_for_url(base + "/tasks")
-    page.locator(".task-row").nth(5).wait_for()
-    page.get_by_role("link", name="项目", exact=True).click()
+    cards = page.locator(".project-group")
+    cards.nth(1).wait_for()
+    assert cards.count() == 2
+    studio = cards.filter(has_text="内容工作室")
+    assert "4 项任务" in studio.inner_text() and "1 待我处理" in studio.inner_text()
+    page.get_by_label("搜索项目", exact=True).fill("内容")
+    assert cards.count() == 1
+    studio.click()
+    page.locator(".task-row").nth(3).wait_for()
+    assert page.locator(".task-row").count() == 4
+    assert page.get_by_label("项目筛选").input_value() == project
+    page.get_by_role("link", name="全部项目").click()
+    assert page.get_by_label("搜索项目", exact=True).input_value() == "内容"
+    page.get_by_label("搜索项目", exact=True).fill("")
+    page.get_by_role("link", name="未归属任务").click()
+    page.locator(".task-row").filter(has_text="整理素材授权范围").wait_for()
+    assert page.locator(".task-row").count() == 1
+    page.get_by_role("link", name="全部项目").click()
+    page.get_by_role("link", name="待我处理 · 全部项目").click()
+    page.locator(".task-row").nth(1).wait_for()
+    assert page.locator(".task-row").count() == 2
+    page.get_by_role("link", name="项目管理", exact=True).click()
     page.wait_for_url(base + "/projects")
     page.locator(f'[data-project-id="{project}"]').first.click()
     check_order_compatibility(page, project)
@@ -249,10 +319,21 @@ def inspect(page, base, project, output):
             page.screenshot(path=output / f"pilotdeck-{width}.png", full_page=True, animations="disabled")
     page.set_viewport_size(dict(width=1366, height=768))
     assert page.locator(".decision-start h2").inner_text() == "导出后台阅读数据"
+    assert "查看登录要求" in page.locator(".decision-start").inner_text()
+    # Stage counts stay relative to the same set while switching between bars.
+    meters = page.locator(".meter")
+    stages = meters.count()
+    meters.filter(has_text="待委派").click()
+    assert page.locator(".task-row").count() == 2 and meters.count() == stages
+    meters.filter(has_text="执行中").click()
+    assert page.locator(".task-row").count() == 1 and meters.count() == stages
+    page.get_by_role("button", name="显示全部阶段").click()
     page.locator(".task-row").filter(has_text="起草社区答疑").click()
     page.get_by_text("由 Agent 回报进展，暂无需你操作").wait_for()
     assert not page.get_by_role("button", name="更新进度", exact=True).count()
-    page.get_by_role("button", name="代 Agent 补录").click()
+    assert not page.get_by_role("button", name="暂停委派").count()
+    page.get_by_role("button", name="手动干预").click()
+    page.get_by_role("button", name="暂停委派", exact=True).wait_for()
     page.get_by_role("button", name="更新进度", exact=True).click()
     page.locator("article form .primary").click()
     page.get_by_role("alert").filter(has_text="请填写说明").wait_for()
@@ -272,7 +353,17 @@ def inspect(page, base, project, output):
     page.get_by_label("按阶段筛选").select_option("")
     page.get_by_label("排序").select_option("updated")
     assert "本周读者反馈分析" in page.locator(".task-row").first.inner_text()
+    page.locator(".task-row").filter(has_text="导出后台阅读数据").click()
+    page.get_by_role("button", name="我已完成登录").wait_for()
+    page.route("**/api/tasks/board*", lambda route: route.abort(), times=1)
+    page.get_by_role("button", name="刷新", exact=True).click()
+    page.locator("article .action-area[inert]").wait_for()
+    page.locator("article .controls button:disabled").filter(has_text="我已完成登录").wait_for()
+    page.get_by_role("button", name="重新加载", exact=True).click()
+    page.locator("article .controls button:enabled").filter(has_text="我已完成登录").wait_for()
     page.get_by_label("搜索").fill("社区答疑")
+    page.locator("article").wait_for(state="detached")
+    assert not page.get_by_role("button", name="我已完成登录").count()
     assert page.locator(".task-row").count() == 1
     page.get_by_label("搜索").fill("")
     page.get_by_label("排序").select_option("priority")
@@ -308,6 +399,17 @@ def inspect(page, base, project, output):
     page.locator("figure progress").nth(2).wait_for()
     page.locator(".timeline figure progress").first.wait_for()
     assert "排除重复反馈" in page.locator(".timeline").inner_text()
+    events = page.locator(".timeline li:visible")
+    count = events.count()
+    page.get_by_role("button", name="只看里程碑").click()
+    assert events.count() == 1 and "里程碑" in events.first.inner_text()
+    page.emulate_media(media="print")
+    assert events.count() == count
+    page.emulate_media(media="screen")
+    page.get_by_role("button", name="恢复全部").click()
+    assert events.count() == count
+    assert page.locator(".report .artifact a").get_attribute("href") == "https://example.org/"
+    assert page.locator(".report .artifact code").inner_text() == "studio/summary.csv"
     details = []
     page.on("request", lambda r: details.append(r.url) if "/api/tasks/" in r.url and "/board" not in r.url else None)
     with page.expect_response(lambda r: "/api/tasks/board" in r.url):
@@ -332,6 +434,12 @@ def inspect(page, base, project, output):
     page.locator("dialog .primary").click()
     page.get_by_text("查看原任务", exact=True).wait_for()
     page.locator("article .detail-meta button").click()
+    page.locator("nav button").last.click()
+    page.locator(".task-row").filter(has_text="本周读者反馈分析").click()
+    page.get_by_role("button", name="后续 · 跟进选题").click()
+    page.locator("#task-heading").filter(has_text="跟进选题").wait_for()
+    page.locator("article .detail-meta button").click()
+    assert page.locator("nav button").first.get_attribute("aria-pressed") == "true"
     page.locator(".task-row").filter(has_text="整理素材授权范围").click()
     page.get_by_role("button", name="确认项目", exact=True).click()
     page.locator("article form select").select_option(project)
@@ -348,17 +456,35 @@ def inspect(page, base, project, output):
     assert not form.locator("select").count()
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     form.get_by_role("button", name="标记为已完成").click()
+    assert form.get_by_label("完成说明").input_value() == note
+    form.get_by_role("button", name="返回补充说明").click()
+    assert form.get_by_label("实际情况与处理要求").input_value() == note
+    assert cli("get", task["id"])["version"] == task["version"]
+    form.get_by_role("button", name="标记为已完成").click()
+    form.get_by_role("button", name="确认完成并生成报告").click()
     page.locator("article .done").wait_for()
     page.reload()
     page.locator("article .report").get_by_text(note, exact=True).wait_for()
     assert "待确认项目" not in page.locator("article").inner_text()
     assert cli("report", task["id"])["summary"] == note
+    page.get_by_role("button", name="修订报告", exact=True).click()
+    form.get_by_label("报告结论").fill("已验收上线")
+    form.get_by_label("主管核验结果与证据").fill("复核上线记录")
+    form.get_by_label("说明 / 理由").fill("补充核验结论")
+    form.get_by_role("button", name="确认修订报告").click()
+    page.get_by_label("报告版本").select_option("1")
+    page.get_by_text("历史版本 · 只读", exact=True).wait_for()
+    assert not page.get_by_role("button", name="修订报告", exact=True).count()
+    page.get_by_role("button", name="返回最新版").click()
+    page.locator(".report h2").filter(has_text="已验收上线").wait_for()
     page.goto(base + "/tasks?task=" + cli("create", title="已发布的公告", goal="核对历史")["id"])
     page.get_by_role("button", name="标记为已完成", exact=True).click()
     form.get_by_label("完成说明").fill("已完成，不再执行")
     form.get_by_role("button", name="确认完成并生成报告").click()
     page.locator("article .report").get_by_text("已完成，不再执行", exact=True).wait_for()
+    check_missing_session(page, base)
     check_long_approval(page, base, project)
+    page.get_by_role("button", name="更多操作", exact=True).click()
     page.get_by_role("button", name="退出", exact=True).click()
     page.wait_for_url(base + "/login")
     assert not errors, errors

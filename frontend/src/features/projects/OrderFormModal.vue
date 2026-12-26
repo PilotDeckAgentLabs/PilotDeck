@@ -3,7 +3,7 @@
     <div class="modal-content">
       <div class="modal-header">
         <h2>新增财务记录</h2>
-        <button class="close-btn" @click="$emit('close')">&times;</button>
+        <button class="close-btn" aria-label="关闭表单" @click="$emit('close')">&times;</button>
       </div>
 
       <form @submit.prevent="handleSubmit" class="order-form">
@@ -286,8 +286,8 @@ function handleSubmit() {
 }
 
 .btn-primary {
-  background: var(--primary-color);
-  color: white;
+  background: var(--accent);
+  color: var(--card-bg);
 }
 
 .btn-primary:hover {
@@ -298,5 +298,13 @@ function handleSubmit() {
   .form-row {
     grid-template-columns: 1fr;
   }
+}
+
+@media (max-width: 600px) {
+  .modal-overlay { padding: 10px }
+  .modal-header, form { padding: 16px }
+  .form-group :is(input, select, textarea) { font-size: 16px; min-height: 44px }
+  .btn, .close-btn { min-height: 44px }
+  .close-btn { min-width: 44px }
 }
 </style>

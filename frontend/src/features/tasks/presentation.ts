@@ -1,4 +1,4 @@
-import type { TaskIdentity, TaskSummary, TaskState, TaskEventKind } from './model'
+import type { TaskIdentity, TaskSummary, TaskDetail, TaskState, TaskEventKind } from './model'
 export { priorityLabels as priorities } from '../../api/priority'
 
 export const states: Record<TaskState, string> = {
@@ -13,19 +13,41 @@ export const actions: Record<TaskEventKind, string> = {
   recall: '暂停委派', deliver: '提交交付', finalize: '验收并生成报告', return: '退回补充', revise: '修订报告',
 }
 export function needsOwner(task: TaskIdentity) {
-  return task.lastAction !== 'clarify' && ['waiting', 'unrouted', 'paused', 'review'].includes(task.state)
+  if (task.lastAction === 'clarify') return false
+  if (task.state === 'paused') return !['deny', 'recall', 'return'].includes(task.lastAction)
+  return ['waiting', 'unrouted', 'review'].includes(task.state)
 }
 
-export function taskStatus(task: TaskIdentity) {
+export function taskActionLabel(task: TaskSummary) {
+  if (task.lastAction === 'clarify') return '查看说明'
+  switch (task.state) {
+    case 'waiting': return task.approvalKind === '人工登录' ? '查看登录要求' : '查看申请'
+    case 'unrouted': return '确认归属'
+    case 'review': return '验收成果'
+    case 'done': return '查看报告'
+    case 'paused': return needsOwner(task) ? '处理阻塞' : '查看原因'
+    case 'todo': return task.finding && task.finding !== 'open' ? '核对进度' : '安排执行'
+    case 'assigned': return '查看委派'
+    case 'running': return '查看进度'
+  }
+}
+
+export function taskStatus(task: TaskSummary | TaskDetail) {
   if (task.lastAction === 'clarify') return '主管核对中'
+  const kind = 'pending' in task ? task.pending?.kind : task.approvalKind
+  if (task.state === 'waiting' && kind === '人工登录') return '待登录'
   if (task.lastAction === 'respond') return '主管已回复'
+  if (task.state === 'paused' && task.lastAction === 'deny') return '已驳回'
+  if (task.state === 'paused' && task.lastAction === 'return') return '已退回'
   if (task.state === 'assigned' && !task.sentAt) return task.lastAction === 'approve' ? '待恢复' : '待核实通知'
   return states[task.state]
 }
 
 export function taskPreview(task: TaskSummary) {
   if (task.lastAction === 'clarify' || task.lastAction === 'respond') return task.lastDetail
-  if (task.approvalKind) return task.approvalKind + ' · ' + task.next
+  if (task.approvalKind === '人工登录') return task.next || task.goal
+  if (task.approvalKind) return [task.approvalKind, task.next].filter(Boolean).join(' · ')
+  if (task.state === 'paused') return task.lastDetail || task.next || task.goal
   return task.reportSummary || task.next || task.lastDetail || task.stage || task.goal
 }
 

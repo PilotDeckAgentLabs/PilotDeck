@@ -6,6 +6,11 @@ import LoginPage from '../pages/LoginPage.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
+    if (to.path !== from.path) return { top: 0 }
+    return false
+  },
   routes: [
     {
       path: '/login',
@@ -44,7 +49,18 @@ const router = createRouter({
 router.beforeEach(async to => {
   const auth = useAuthStore()
   if (!auth.user) auth.setUser(await checkAuth())
-  if (!auth.user && to.meta.requiresAuth !== false) return '/login'
+  if (!auth.user && to.meta.requiresAuth !== false) {
+    if (!to.name) return '/login'
+    // Only carry the route name and resource IDs. URLs can contain private parameters.
+    const query: Record<string, string> = { page: String(to.name) }
+    const view = to.query.view
+    if (to.name === 'tasks' && (view === 'all' || view === 'owner' || view === 'unassigned')) query.view = view
+    for (const key of ['project', 'task']) {
+      const value = to.query[key]
+      if (typeof value === 'string' && value.length <= 200) query[key] = value
+    }
+    return { name: 'login', query }
+  }
   if (auth.user && to.name === 'login') return '/'
   if (to.meta.ownerOnly && !auth.isOwner) return '/projects'
 })

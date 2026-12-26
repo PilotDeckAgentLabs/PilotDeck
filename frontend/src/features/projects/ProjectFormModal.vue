@@ -3,7 +3,7 @@
     <div class="modal-content">
       <div class="modal-header">
         <h2>{{ isEditMode ? '编辑项目' : '添加项目' }}</h2>
-        <button class="close-btn" @click="$emit('close')">&times;</button>
+        <button class="close-btn" aria-label="关闭表单" @click="$emit('close')">&times;</button>
       </div>
 
       <form @submit.prevent="handleSubmit">
@@ -341,11 +341,20 @@ form {
 }
 
 .btn-primary {
-  background: var(--primary-color);
-  color: white;
+  background: var(--accent);
+  color: var(--card-bg);
 }
 
 .btn-primary:hover {
   background: var(--primary-hover);
+}
+
+@media (max-width: 600px) {
+  .modal-overlay { padding: 10px }
+  .form-row { grid-template-columns: minmax(0, 1fr); gap: 0 }
+  .modal-header, form { padding: 16px }
+  .form-group :is(input, select, textarea) { font-size: 16px; min-height: 44px }
+  .btn, .close-btn { min-height: 44px }
+  .close-btn { min-width: 44px }
 }
 </style>

@@ -9,20 +9,33 @@ import { createProject } from '../projects/api'
 import { useToast } from '../../composables/useToast'
 
 const props = defineProps<{ task: TaskDetail; projects: ProjectOption[] }>()
-const emit = defineEmits<{ refresh: []; follow: []; saved: [] }>()
+const emit = defineEmits<{ refresh: []; follow: []; saved: []; takeover: [] }>()
 const toast = useToast()
 const busy = ref(false)
 const draft = ref<ActionFields>({})
 const mapping = ref<Workspace>()
 const selectedSession = ref('')
 const screenshot = ref<HTMLInputElement>()
+const loadingMapping = ref(false)
+const mappingError = ref('')
+const confirmedSessions = computed(() => mapping.value?.sessions.filter(s => s.status === 'confirmed') || [])
+const missingSession = computed(() => mode.value === 'assign' && !!mapping.value?.version && !confirmedSessions.value.length)
+const taskQuery = computed(() => ({ project: props.task.projectId, task: props.task.id }))
+let lookup = 0
 async function loadMapping() {
   const id = props.task.projectId
   if (!id) return
+  const request = ++lookup
+  loadingMapping.value = true
+  mappingError.value = ''
   try {
     const [current] = await getWorkspaces(id)
-    if (id === props.task.projectId && (mode.value === 'assign' || mode.value === 'recover')) mapping.value = current
-  } catch (e) { toast.error(String(e)) }
+    if (request === lookup) mapping.value = current
+  } catch (e) {
+    if (request === lookup) mappingError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    if (request === lookup) loadingMapping.value = false
+  }
 }
 function chooseSession() {
   const current = mapping.value
@@ -30,7 +43,7 @@ function chooseSession() {
   Object.assign(draft.value, {
     workspaceVersion: session ? current?.version : undefined, agent: session?.agent || '',
     sessionId: session?.sessionId || '', workspace: session ? current?.workspace : '',
-    codexProjectId: session ? current?.codexProjectId : '', workerTokenId: '',
+    codexProjectId: session ? current?.codexProjectId : '',
   })
 }
 function readScreenshot(file: File): Promise<string> {
@@ -45,6 +58,19 @@ function readScreenshot(file: File): Promise<string> {
 const workers = ref<AgentToken[]>([])
 const loadingWorkers = ref(false)
 const workersError = ref('')
+// Changing recipients must never silently remove an existing worker restriction.
+const boundSession = ref('')
+const invalidWorker = computed(() => !!draft.value.workerTokenId &&
+  !workers.value.some(worker => worker.id === draft.value.workerTokenId))
+const changedRecipient = computed(() => !!draft.value.workerTokenId && !!boundSession.value &&
+  draft.value.sessionId !== boundSession.value)
+const assignmentBlocked = computed(() => loadingMapping.value || !!mappingError.value || missingSession.value ||
+  (!!mapping.value?.version && !selectedSession.value) || loadingWorkers.value || !!workersError.value ||
+  invalidWorker.value || changedRecipient.value)
+function selectWorker(event: Event) {
+  draft.value.workerTokenId = (event.target as HTMLSelectElement).value
+  boundSession.value = draft.value.sessionId || ''
+}
 async function loadWorkers() {
   if (loadingWorkers.value) return
   workers.value = []
@@ -59,12 +85,17 @@ async function loadWorkers() {
 }
 const mode = ref<TaskAction | ''>('')
 const version = ref(0)
+const fromClarification = ref(false)
+const checkingFinding = computed(() => props.task.finding === 'uncertain' || props.task.finding === 'in_progress')
 const recorded = ['claim', 'pause', 'step', 'milestone', 'request', 'deliver']
 const manual = computed(() => props.task.availableActions.filter(a =>
   (recorded.includes(a) && !(a === 'request' && props.task.state === 'todo')) ||
   (a === 'assess' && props.task.state === 'unrouted')))
+const secondary = computed(() => props.task.state === 'todo'
+  ? props.task.availableActions.filter(a => a !== (checkingFinding.value ? 'assess' : 'assign'))
+  : manual.value)
 const decisions = computed(() => props.task.availableActions.filter(a =>
-  !manual.value.includes(a) && a !== 'complete' && a !== 'recall'))
+  !secondary.value.includes(a) && a !== 'complete' && a !== 'recall'))
 const more = ref(false)
 const confirmInstead = ref(false)
 const awaitingReply = computed(() => props.task.lastAction === 'clarify' && !confirmInstead.value)
@@ -73,7 +104,7 @@ const addingProject = ref(false)
 const form = ref<HTMLFormElement>()
 const invalidField = ref('')
 const mainAction = computed(() => {
-  if (awaitingReply.value) return undefined
+  if (awaitingReply.value || props.task.state === 'paused') return undefined
   return decisions.value.find(a => ['approve','route','finalize','assign','assess'].includes(a))
 })
 
@@ -95,6 +126,7 @@ async function addProject() {
 function title(a: TaskAction) {
   if (a === 'request' && props.task.state === 'todo') return '委派前申请审批'
   if (a === 'approve') return props.task.pending?.kind === '人工登录' ? '我已完成登录' : '批准本次申请'
+  if (a === 'assign' && props.task.state === 'paused') return '重新委派'
   if (a === 'deny') return '驳回'
   if (a === 'complete') return '标记为已完成'
   if (a === 'route' && !props.projects.length) return '新建项目'
@@ -103,10 +135,11 @@ function title(a: TaskAction) {
 }
 function begin(action: TaskAction) {
   mode.value = action
+  fromClarification.value = false
   invalidField.value = ''
   addingProject.value = action === 'route' && !props.projects.length
   more.value = false
-  confirmInstead.value = props.task.lastAction === 'clarify'
+  if (action !== 'clarify' && props.task.lastAction === 'clarify') confirmInstead.value = true
   nextTick(() => {
     const field = form.value?.querySelector<HTMLElement>('input, select, textarea')
     field?.focus({ preventScroll: true })
@@ -115,6 +148,7 @@ function begin(action: TaskAction) {
   })
   version.value = props.task.version
   const t = props.task
+  boundSession.value = t.sessionId
   selectedSession.value = ''
   mapping.value = undefined
   if (screenshot.value) screenshot.value.value = ''
@@ -134,9 +168,18 @@ watch(() => props.task.version, () => {
     toast.warning('任务已更新，请核对最新状态再操作')
   }
 })
-async function save(action: TaskAction | '' = mode.value) {
-  const activeForm = mode.value
-  if (!action || !activeForm || busy.value) return
+function reviewCompletion() {
+  fromClarification.value = true
+  mode.value = 'complete'
+  nextTick(() => {
+    form.value?.querySelector('textarea')?.focus({ preventScroll: true })
+    form.value?.scrollIntoView({ block: 'nearest' })
+  })
+}
+async function save() {
+  const action = mode.value
+  if (!action || busy.value) return
+  if (action === 'assign' && assignmentBlocked.value) return
   if (action === 'route' && addingProject.value) return addProject()
   const missing = requiredFields[action]?.find(key => !draft.value[key]?.trim())
   if (missing) {
@@ -150,7 +193,7 @@ async function save(action: TaskAction | '' = mode.value) {
     const fields = { ...draft.value }
     const file = screenshot.value?.files?.[0]
     if (file) fields.previewPng = await readScreenshot(file)
-    if (mode.value !== activeForm || snapshot.version !== version.value) return
+    if (mode.value !== action || snapshot.version !== version.value) return
     await submitAction(snapshot, action, version.value, fields)
     mode.value = ''
     emit('refresh')
@@ -177,28 +220,31 @@ async function save(action: TaskAction | '' = mode.value) {
           </button>
         </template>
         <button v-if="task.state==='unrouted' && task.availableActions.includes('complete') && !awaitingReply" @click="begin('complete')">标记为已完成</button>
-        <button v-if="awaitingReply" @click="confirmInstead=true">改由我处理</button>
+        <button v-if="awaitingReply" @click="confirmInstead=true; emit('takeover')">改由我处理</button>
         <slot />
-        <button v-if="manual.length && !awaitingReply" class="plain" :aria-expanded="more" @click="more=!more">{{ task.state==='unrouted' ? '更多操作' : '代 Agent 补录' }} {{ more ? '▴' : '▾' }}</button>
-        <button v-if="task.availableActions.includes('recall')" class="plain pause-action" @click="begin('recall')">暂停委派</button>
+        <button v-if="secondary.length && !awaitingReply" class="plain" :aria-expanded="more" @click="more=!more">{{ task.state==='unrouted' || task.state==='todo' ? '更多操作' : '手动干预' }} {{ more ? '▴' : '▾' }}</button>
       </div>
       <div v-if="more" class="row manual-actions">
-        <button v-for="action in manual" :key="action" @click="begin(action)">{{ actions[action] }}</button>
+        <small v-if="task.state==='running' || task.state==='assigned'">需要时可暂停委派，或根据 Agent 已发来的回报补录记录。</small>
+        <button v-if="task.availableActions.includes('recall')" class="pause-action" @click="begin('recall')">暂停委派</button>
+        <button v-for="action in secondary" :key="action" @click="begin(action)">{{ task.state==='todo' ? title(action) : actions[action] }}</button>
       </div>
     </div>
     <form v-else-if="mode==='clarify' || mode==='complete'" ref="form" class="no-print" @submit.prevent="save()">
       <h3>{{ title(mode) }}</h3>
+      <b v-if="mode==='complete'">{{ task.title }}</b>
       <label>{{ mode==='complete' ? '完成说明' : '实际情况与处理要求' }}
         <textarea v-model="draft.detail" required maxlength="4000" rows="3"
           :placeholder="mode==='complete' ? '例如，已在其他会话完成发布，无需再次执行。' : '说明实际情况，或告诉主管需要重新核对什么。'"></textarea>
       </label>
-      <small v-if="mode==='complete'">将直接结项并生成报告。不会批准原申请或改动源笔记。</small>
-      <small v-else>交给主管核对会保留原请求。标记为已完成会直接结项，均不会批准原操作或修改源笔记。</small>
+      <small v-if="mode==='complete'">确认后任务将结束并生成报告。不会批准原申请或改动源笔记。</small>
+      <small v-else>主管核对期间保留原请求，不会批准操作。若任务已完成，可直接结项。</small>
       <div class="row">
         <button type="button" :disabled="busy" @click="mode=''">取消</button>
+        <button v-if="mode==='complete' && fromClarification" type="button" :disabled="busy" @click="mode='clarify'">返回补充说明</button>
         <button class="primary" :disabled="busy || !draft.detail?.trim()">{{ mode==='complete' ? '确认完成并生成报告' : '交给主管核对' }}</button>
         <button v-if="mode==='clarify' && task.availableActions.includes('complete')" type="button"
-          :disabled="busy || !draft.detail?.trim()" @click="save('complete')">标记为已完成</button>
+          :disabled="busy || !draft.detail?.trim()" @click="reviewCompletion">标记为已完成</button>
       </div>
     </form>
     <form v-else ref="form" class="no-print" @submit.prevent="save()">
@@ -215,7 +261,7 @@ async function save(action: TaskAction | '' = mode.value) {
         <small v-else-if="mode==='recover'">记录已有制品与核查依据，不会发送委派。补录后仍需验收。</small>
         <small v-else-if="mode==='request' && task.state==='todo'">只申请本次操作。批准后回到待委派。</small>
         <small v-else-if="recorded.includes(mode)">仅代记已收到的真实回报。此操作不会启动外部会话。</small>
-        <small v-if="mode==='assign'">此处登记接收方。经授权发送委派单后，等待对方确认领取。</small>
+        <small v-if="mode==='assign'">先登记执行方，再由主管通知对应会话。</small>
         <small v-if="mode==='recall'">需另行确认外部执行已停止，避免重复派发。</small>
         <div v-if="mode==='approve' || mode==='deny'" class="confirm-scope">
           <b>{{ task.title }} · {{ task.pending?.kind }}</b>
@@ -223,43 +269,66 @@ async function save(action: TaskAction | '' = mode.value) {
           <small v-if="mode==='approve'">仅确认本次申请。</small>
         </div>
         <small v-if="mode==='deny'">驳回后任务将暂停。</small>
-        <label v-if="(mode==='assign' || mode==='recover') && mapping?.version">工作空间 · V{{ mapping.version }}
-          <select :required="mode==='assign'" v-model="selectedSession" @change="chooseSession">
-            <option value="">{{ mode==='assign' ? '请选择已确认的会话' : '手工核对历史会话' }}</option>
-            <option v-for="s in mapping.sessions.filter(s => s.status==='confirmed')" :key="s.sessionId" :value="s.sessionId">{{ s.agent }} · {{ s.responsibility }} · {{ s.sessionId }}</option>
-          </select>
-        </label>
-        <label v-for="key in fields[mode]" :key="key">{{ key==='detail' && mode==='approve' ? '审批意见（可选）' : labels[key] }}
-          <small v-if="invalidField===key && !draft[key]?.trim()" class="field-error" role="alert">请填写{{ labels[key] }}</small>
-          <select v-if="key==='finding'" required v-model="draft.finding">
-            <option v-for="(label,id) in findings" :key="id" :value="id">{{ label }}</option>
-          </select>
-          <select v-else-if="key==='projectId'" required v-model="draft[key]">
-            <option disabled value="">请选择项目</option>
-            <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
-          </select>
-          <template v-else-if="key==='workerTokenId'">
-            <select v-model="draft.workerTokenId" :disabled="loadingWorkers || !!workersError">
-              <option value="">不绑定 · 按项目与会话核对</option>
-              <option v-for="worker in workers" :key="worker.id" :value="worker.id">
-                {{ worker.name }} · {{ worker.id.slice(0,8) }}
-              </option>
+        <template v-if="mode==='assign' || mode==='recover'">
+          <p v-if="loadingMapping" role="status">正在查找执行会话…</p>
+          <p v-else-if="mappingError" role="alert" class="field-error">
+            工作空间加载失败　<button type="button" @click="loadMapping">重试</button>
+          </p>
+          <div v-else-if="missingSession" class="alert" role="status">
+            <b>这个项目还没有已确认的会话</b>
+            <p>请先在工作空间添加会话或确认归属，再回来登记委派。</p>
+            <RouterLink :to="{path:'/workspaces',query:taskQuery}">去确认执行会话 →</RouterLink>
+          </div>
+          <label v-else-if="mapping?.version && confirmedSessions.length">工作空间 · V{{ mapping.version }}
+            <select :required="mode==='assign'" v-model="selectedSession" @change="chooseSession">
+              <option value="">{{ mode==='assign' ? '请选择已确认的会话' : '手工核对历史会话' }}</option>
+              <option v-for="s in confirmedSessions" :key="s.sessionId" :value="s.sessionId">{{ s.agent }} · {{ s.responsibility }} · {{ s.sessionId }}</option>
             </select>
-            <small v-if="workersError" role="alert">{{ workersError }} · 请重新点击登记委派</small>
-            <small v-else-if="loadingWorkers">正在加载有效身份…</small>
-            <small v-else-if="draft.workerTokenId && !workers.some(w => w.id === draft.workerTokenId)">原绑定不可用，请重新选择。</small>
-            <small v-else-if="draft.workerTokenId">只有绑定的执行方能直接领取与回报，主管和管理员仍可代记。</small>
-            <small v-else>不绑定时，同范围的其他执行方凭会话 ID 也可领取。<RouterLink to="/access">管理 Token →</RouterLink></small>
-          </template>
-          <textarea v-else-if="['detail','summary','checks','result','work','artifact','verification'].includes(key)" :name="key" :aria-required="requiredFields[mode]?.includes(key)" v-model="draft[key]"></textarea>
-          <input v-else :name="key" :aria-required="requiredFields[mode]?.includes(key)" v-model="draft[key]" :readonly="!!selectedSession && ['workspace','codexProjectId','sessionId','agent'].includes(key)">
-        </label>
-        <button v-if="mode==='route'" type="button" class="plain" @click="addingProject=true">＋ 新建项目</button>
-        <label v-if="['assess','step','milestone','request','deliver','recover'].includes(mode)">证据截图或示意图（脱敏 PNG，可选）
-          <input type="file" accept="image/png" ref="screenshot">
-        </label>
-        <div class="row"><button type="button" :disabled="busy" @click="mode=''">取消</button>
-          <button class="primary" :disabled="busy || (mode==='assign' && (loadingWorkers || !!workersError))">{{ mode==='approve' ? '确认通过本次申请' : mode==='deny' ? '确认驳回本次申请' : mode==='route' ? '确认归属' : '确认' + actions[mode] }}</button></div>
+          </label>
+          <p v-else-if="mode==='assign'">可手动填写执行方，或先<RouterLink :to="{path:'/workspaces',query:taskQuery}">配置工作空间 →</RouterLink></p>
+        </template>
+        <div v-if="mode==='assign' && (loadingMapping || mappingError || missingSession)" class="row">
+          <button type="button" @click="mode=''">取消</button>
+        </div>
+        <template v-else>
+          <label v-for="key in fields[mode]" :key="key">
+            <span>{{ key==='detail' && mode==='approve' ? '审批意见（可选）' : labels[key] }}
+              <small v-if="requiredFields[mode]?.includes(key)" class="required">必填</small>
+            </span>
+            <small v-if="invalidField===key && !draft[key]?.trim()" class="field-error" role="alert">请填写{{ labels[key] }}</small>
+            <select v-if="key==='finding'" required v-model="draft.finding">
+              <option v-for="(label,id) in findings" :key="id" :value="id">{{ label }}</option>
+            </select>
+            <select v-else-if="key==='projectId'" required v-model="draft[key]">
+              <option disabled value="">请选择项目</option>
+              <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+            </select>
+            <template v-else-if="key==='workerTokenId'">
+              <select :value="changedRecipient || invalidWorker ? 'choose' : draft.workerTokenId"
+                :disabled="loadingWorkers || !!workersError" @change="selectWorker">
+                <option v-if="changedRecipient || invalidWorker" disabled value="choose">请重新选择执行方身份</option>
+                <option value="">不绑定 · 按项目与会话核对</option>
+                <option v-for="worker in workers" :key="worker.id" :value="worker.id">
+                  {{ worker.name }} · {{ worker.id.slice(0,8) }}
+                </option>
+              </select>
+              <small v-if="workersError" role="alert">{{ workersError }} <button type="button" @click="loadWorkers">重新加载身份</button></small>
+              <small v-else-if="loadingWorkers">正在加载有效身份…</small>
+              <small v-else-if="invalidWorker" class="field-error">原绑定不可用，请重新选择。</small>
+              <small v-else-if="changedRecipient" class="field-error">会话已更换，请重新确认执行方身份。</small>
+              <small v-else-if="draft.workerTokenId">只有绑定的执行方能直接领取与回报，主管和管理员仍可代记。</small>
+              <small v-else>不绑定时，同范围的其他执行方凭会话 ID 也可领取。<RouterLink :to="{path:'/access',query:taskQuery}">管理 Token →</RouterLink></small>
+            </template>
+            <textarea v-else-if="['detail','summary','checks','result','work','artifact','verification'].includes(key)" :name="key" :aria-required="requiredFields[mode]?.includes(key)" v-model="draft[key]"></textarea>
+            <input v-else :name="key" :aria-required="requiredFields[mode]?.includes(key)" v-model="draft[key]" :readonly="!!selectedSession && ['workspace','codexProjectId','sessionId','agent'].includes(key)">
+          </label>
+          <button v-if="mode==='route'" type="button" class="plain" @click="addingProject=true">＋ 新建项目</button>
+          <label v-if="['assess','step','milestone','request','deliver','recover'].includes(mode)">证据截图或示意图（脱敏 PNG，可选）
+            <input type="file" accept="image/png" ref="screenshot">
+          </label>
+          <div class="row"><button type="button" :disabled="busy" @click="mode=''">取消</button>
+            <button class="primary" :disabled="busy || (mode==='assign' && assignmentBlocked)">{{ mode==='approve' ? '确认通过本次申请' : mode==='deny' ? '确认驳回本次申请' : mode==='route' ? '确认归属' : '确认' + actions[mode] }}</button></div>
+        </template>
       </template>
     </form>
 </template>

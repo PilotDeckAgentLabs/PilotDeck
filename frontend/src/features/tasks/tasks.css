@@ -17,36 +17,45 @@
 }
 .deck-tasks button, .deck-tasks summary { cursor: pointer }
 .deck-tasks button:hover, .deck-tasks button.chosen { background: var(--wash); color: var(--accent) }
-.deck-tasks button.primary { background: var(--text-primary); color: var(--bg-color) }
+.deck-tasks button.primary { background: var(--accent); color: var(--card-bg); border-color: transparent; font-weight: 650 }
 .deck-tasks button.primary:hover { opacity: .82 }
 .deck-tasks .row, .deck-tasks nav { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
 .deck-tasks .space { flex: 1 }
-.deck-tasks main { max-width: 1380px; margin: auto; padding: 0 4vw }
+.deck-tasks main { max-width: 1440px; margin: auto; padding: 0 4vw }
 .deck-tasks .live::before { content:""; display:inline-block; width:7px; height:7px; background:var(--accent); border-radius:50%; margin-right:8px }
 .deck-tasks .overview { padding: 20px 0 16px }
+.deck-tasks .view-toggle { display: inline-flex; background: var(--bg-secondary); padding: 4px; border-radius: 11px; gap: 2px }
+.deck-tasks .view-toggle a { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px; color: var(--text-secondary); font-weight: 550 }
+.deck-tasks .view-toggle a.current { color: var(--accent); background: var(--card-bg); box-shadow: var(--shadow-sm) }
+.deck-tasks .view-toggle a:hover { color: var(--accent); text-decoration: none }
+.deck-tasks .task-heading .back-projects, .deck-tasks .cross-link { color: var(--accent); padding: 8px 0; font-weight: 600 }
+.deck-tasks .task-heading select { max-width: min(34vw,450px); text-overflow: ellipsis }
+.deck-tasks .back-projects + select { font-size: 17px; font-weight: 650 }
 .deck-tasks h1, .deck-tasks h2, .deck-tasks h3 { line-height: 1.35; letter-spacing: -.025em }
-.deck-tasks h1 { font-size: 28px; margin: 0 8px 0 0 }
-.deck-tasks h2 { font-size: 23px; margin: 20px 0 8px }
+.deck-tasks h1 { font-size: 26px; margin: 0 8px 0 0 }
+.deck-tasks h2 { font-size: 22px; margin: 20px 0 8px }
 .deck-tasks h3 { font-size: 17px; margin: 20px 0 12px }
 .deck-tasks small, .deck-tasks .clip { color: var(--text-secondary); font-size: 12px }
-.deck-tasks nav { margin-top: 18px; border-bottom: 1px solid var(--border-color) }
+.deck-tasks nav { margin-top: 18px; gap: 5px; border-bottom: 1px solid var(--border-color) }
+.deck-tasks nav .short-title { display: none }
 .deck-tasks nav button, .deck-tasks .plain { border: none; background: transparent }
-.deck-tasks nav button { border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; padding-block: 11px }
+.deck-tasks nav button { display: flex; align-items: center; gap: 7px; border-radius: 9px 9px 0 0; padding: 11px 16px;
+  border-bottom: 2px solid transparent; color: var(--text-secondary); font-weight: 550 }
 .deck-tasks nav button.active { border-color: var(--accent); color: var(--accent); font-weight: 700 }
-.deck-tasks nav b { margin-left: 5px; font-variant-numeric: tabular-nums; background: var(--bg-secondary); padding: 1px 6px; border-radius: 6px; font-size: 12px }
-.deck-tasks nav .active b { background: var(--wash) }
-.deck-tasks .board { display: grid; grid-template-columns: minmax(390px, .74fr) minmax(0, 1.26fr); align-items: start; gap: 22px; padding-bottom: 60px }
+.deck-tasks nav b { font-variant-numeric: tabular-nums; background: var(--bg-secondary); padding: 1px 6px; border-radius: 6px; font-size: 12px }
+.deck-tasks nav .active b { background: var(--accent); color: var(--card-bg) }
+.deck-tasks .board { display: grid; grid-template-columns: minmax(382px, .78fr) minmax(0, 1.22fr); align-items: start; gap: 22px; padding-bottom: 60px }
 .deck-tasks .panel, .deck-tasks dialog {
   background: var(--card-bg); border: 1px solid var(--card-border);
-  border-radius: 18px; box-shadow: var(--shadow-sm); color: inherit;
+  border-radius: 15px; box-shadow: var(--shadow-sm); color: inherit;
 }
-.deck-tasks .task-list { position: sticky; top: 14px; max-height: calc(100vh - 32px); overflow: auto }
+.deck-tasks .task-list { scroll-padding-top: 76px; position: sticky; top: 14px; max-height: calc(100vh - 32px); overflow: auto }
 .deck-tasks .filters { display: flex; gap: 6px; padding: 14px; font-size: 13px }
 .deck-tasks .filters input { flex: 1 }
 .deck-tasks .filters select { padding-inline: 6px }
 .deck-tasks button.task-row {
   width: 100%; border: 0; border-top: 1px solid var(--border-color);
-  padding: 13px 18px; border-radius: 0; text-align: left;
+  padding: 15px 18px; border-radius: 0; text-align: left;
 }
 .deck-tasks .task-row strong { display: block; margin: 7px 0 4px; font-size: 16px }
 .deck-tasks .clip { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
@@ -65,7 +74,7 @@
 .deck-tasks a:hover, .deck-tasks .artifact a { color: var(--accent); text-decoration: underline }
 .deck-tasks .spotlight {
   padding: 22px; border-radius: 14px; margin: 0 0 18px;
-  background: radial-gradient(ellipse at 105% -30%,#23877c,transparent 70%),#152b38;
+  background: radial-gradient(ellipse at 105% -30%,#147c71,transparent 73%),#122f39;
   color: #fff;
 }
 .deck-tasks .spotlight h2 { margin: 12px 0 6px }
@@ -75,10 +84,24 @@
 .deck-tasks .report figure { padding: 18px 22px }
 .deck-tasks .report figcaption { font-weight: 600 }
 .deck-tasks .spotlight small { color: #9fedd6 }
-.deck-tasks .spotlight button { background: white; color: #132d35 }
+.deck-tasks .spotlight button { display: inline-flex; align-items: center; gap: 16px; background: white; color: #123c40; border: 0; font-weight: 650; padding: 10px 16px }
+.deck-tasks .spotlight button:hover { background: #d9f8ed }
+.deck-tasks .spotlight button:focus-visible { outline-color: white }
+.deck-tasks .summary .spotlight { margin: 0; padding: clamp(20px,2.2vw,32px) }
+.deck-tasks .summary .spotlight h2 { margin-block: 18px 9px }
+.deck-tasks .summary .spotlight p { margin: 0 0 22px; color: #d5e4ea; line-height: 1.8 }
+.deck-tasks .summary .spotlight small { font-size: 13px }
+.deck-tasks .distribution-title { margin: 22px 0 6px }
+.deck-tasks .distribution-title h3 { margin: 0 }
+.deck-tasks .distribution-title button { color: var(--accent) }
 .deck-tasks .desk img { display:block; max-width:100%; height:auto; margin:auto }
 .deck-tasks .timeline strong { margin-right: 8px }
-.deck-tasks .meter { display: grid; grid-template-columns: 24% 1fr auto; gap: 14px; align-items: center; margin: 8px 0; font-variant-numeric: tabular-nums }
+.deck-tasks .meter {
+  display: grid; width: 100%; grid-template-columns: 76px 1fr 36px auto; gap: 12px;
+  align-items: center; padding: 10px 8px; border: none; text-align: left; font-variant-numeric: tabular-nums;
+}
+.deck-tasks .meter svg { color: var(--text-muted); width: 16px }
+.deck-tasks .meter[aria-pressed="true"] { background: var(--wash); color: var(--accent) }
 .deck-tasks progress { width: 100%; appearance: none; background: var(--border-color); height: 8px; border: 0; border-radius: 5px; overflow: hidden }
 .deck-tasks progress::-webkit-progress-bar { background: transparent }
 .deck-tasks progress::-webkit-progress-value { background: var(--accent); border-radius: 5px }
@@ -93,15 +116,30 @@
 }
 .deck-tasks .task-row.chosen { box-shadow: inset 4px 0 var(--accent) }
 .deck-tasks .task-row .clip { display: block }
-.deck-tasks .task-row strong span { float: right; color: var(--accent) }
-.deck-tasks .artifact { display: flex; align-items: center; gap: 10px; justify-content: space-between }
-.deck-tasks .artifact button { font-size: 12px; flex-shrink: 0 }
+.deck-tasks .task-row:focus-visible { outline-offset: -3px }
+.deck-tasks .task-foot, .deck-tasks .row-action { display: flex; align-items: center }
+.deck-tasks .task-foot { justify-content: space-between; gap: 12px; margin-top: 5px }
+.deck-tasks .row-action { font-size: 12px; color: var(--accent); font-weight: 600; flex: none; gap: 2px }
+.deck-tasks .row-action svg, .deck-tasks .detail-owner svg { width: 15px; height: 15px }
+.deck-tasks .task-row strong { line-height: 1.45 }
+.deck-tasks .task-row .row { gap: 7px; font-variant-numeric: tabular-nums }
+.deck-tasks .task-row .urgent { color: var(--priority-urgent-text); font-weight: 600 }
+.deck-tasks .task-row .clip { margin-top: 0; color: var(--text-secondary) }
+.deck-tasks .filter-result { padding: 0 14px 10px }
+.deck-tasks .filter-result .plain { font-size: 12px; padding: 3px 0; color: var(--accent) }
+.deck-tasks .search-box { position: relative; flex: 1; min-width: 0 }
+.deck-tasks .search-box input { padding-left: 32px; width: 100% }
+.deck-tasks .search-box svg { position: absolute; left: 9px; top: calc(50% - 8px); width: 16px; height: 16px; color: var(--text-muted); pointer-events: none }
+.deck-tasks .search-box input::placeholder { color: var(--text-muted) }
+.deck-tasks .board > * { min-width: 0 }
+.deck-tasks .board .empty { color: var(--text-secondary); padding-inline: 16px }
+.deck-tasks .board .empty svg { width: 36px; height: 36px; color: var(--accent) }
 .deck-tasks .filter-toggle { display: none }
 .deck-tasks .field-error { color: var(--priority-urgent-text) }
 .deck-tasks .confirm-scope { padding-block: 6px; color: var(--text-secondary) }
 .deck-tasks .task-preview { font-size: 13px }
-.deck-tasks .task-origin { color: var(--secondary-color); margin-top: 4px }
-.deck-tasks .decision-start p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+
+.deck-tasks .summary .spotlight p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
 .deck-tasks .welcome { padding: clamp(20px, 4vw, 52px) }
 .deck-tasks .welcome h2 { margin: 0 0 22px }
 .deck-tasks .welcome-flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px }
@@ -109,10 +147,24 @@
 .deck-tasks .welcome-flow section:first-child { background: var(--wash) }
 .deck-tasks .welcome-flow :is(small,a) { color: var(--accent); font-weight: 600 }
 .deck-tasks .welcome-flow a { margin-left: 12px }
+.deck-tasks .welcome-flow p { color: var(--text-secondary); margin: 12px 0 0; text-wrap: pretty }
+.deck-tasks .action-area .manual-actions button.pause-action { color: var(--priority-high-text) }
 .deck-tasks .task-detail { scroll-margin-top: 12px; outline: none }
 .deck-tasks .detail-meta :is(button,small) { font-size: 13px; color: var(--text-secondary) }
 .deck-tasks .detail-meta button { padding: 2px 6px 2px 0 }
-.deck-tasks #task-heading { margin: 12px 0 18px }
+.deck-tasks #task-heading { margin: 12px 0 14px }
+.deck-tasks .detail-owner { margin: -7px 0 16px; gap: 5px 16px }
+.deck-tasks .detail-owner button { padding-block: 3px; color: var(--accent) }
+.deck-tasks .action-area { min-width: 0; margin: 0; padding: 0; border: none }
+.deck-tasks .action-area:disabled { opacity: .45 }
+.deck-tasks .focus-panel a { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px }
+.deck-tasks .focus-panel .required { color: var(--priority-high-text); margin-left: 4px }
+.deck-tasks .manual-actions > small { width: 100% }
+.deck-tasks form > small, .deck-tasks .focus-panel > small { display: block; font-size: 13px; margin-bottom: 10px }
+.deck-tasks .focus-panel h3 svg { margin-right: 2px; vertical-align: -3px }
+.deck-tasks .focus-panel .alert { margin-top: 0 }
+.deck-tasks .focus-panel label :is(select,input,textarea) { width: 100% }
+.deck-tasks .focus-panel input[readonly] { background: var(--bg-color); color: var(--text-secondary) }
 .deck-tasks .focus-panel:not(.report-actions) {
   padding: 18px 20px; border-radius: 12px;
   background: color-mix(in srgb, var(--wash) 52%, var(--card-bg));
@@ -129,7 +181,6 @@
 .deck-tasks .focus-panel .reply { border-bottom: 1px solid var(--border-color); margin-bottom: 14px }
 .deck-tasks .focus-panel .reply h3 { color: var(--accent) }
 .deck-tasks .focus-panel .manual-actions { border-top: 1px solid var(--border-color); padding-top: 12px; margin-top: 12px }
-.deck-tasks .controls .pause-action { color: var(--text-secondary) }
 .deck-tasks .focus-panel form { background: var(--card-bg); border: 1px solid var(--border-color); margin-bottom: 0; scroll-margin: 16px }
 .deck-tasks form .row { margin-top: 12px }
 .deck-tasks .task-context { padding: 14px 0; font-size: 13px; border-bottom: 1px solid var(--border-color) }
@@ -146,7 +197,15 @@
 .deck-tasks .timeline .major strong { color: var(--accent) }
 .deck-tasks .timeline li:last-child { padding-bottom: 0 }
 .deck-tasks .timeline li:last-child::after { content: ''; position: absolute; left: -1px; top: 18px; bottom: 0; width: 1px; background: var(--card-bg) }
-.deck-tasks dialog { width: min(490px,94vw); background: var(--bg-color); padding: 8px }
+.deck-tasks:not(.directory) dialog { width: min(510px,94vw); padding: 0; max-height: 92dvh }
+.deck-tasks:not(.directory) dialog form { padding: clamp(16px,3vw,28px); margin: 0; background: var(--card-bg) }
+.deck-tasks dialog form > .row:first-child { margin: 0 0 18px }
+.deck-tasks dialog h2 { margin: 0 }
+.deck-tasks dialog details { padding: 2px 0 15px }
+.deck-tasks dialog details[open] summary { margin-bottom: 12px }
+.deck-tasks .new-task-options { display: grid; grid-template-columns: minmax(0, 2fr) minmax(88px,1fr); gap: 12px }
+.deck-tasks label { min-width: 0 }
+.deck-tasks label :is(input,textarea,select) { width: 100% }
 .deck-tasks dialog::backdrop { background: #101b2f77; backdrop-filter: blur(4px) }
 .deck-tasks label { display: grid; gap: 4px; margin-bottom: 12px }
 .deck-tasks textarea { resize: vertical; min-height: 76px }
@@ -179,9 +238,48 @@
   .deck-tasks .filters { flex-wrap: wrap }
   .deck-tasks .mobile-hidden, .deck-tasks .filters:not(.expanded) select { display: none }
   .deck-tasks .filter-toggle { display: block }
-  .deck-tasks .filters input { flex-basis: 65% }
-  .deck-tasks .filters.expanded input { flex-basis: 70% }
+  .deck-tasks .search-box { flex-basis: 60% }
+  .deck-tasks .search-box input { min-height: 42px }
+  .deck-tasks .task-detail .detail-meta button { min-height: 38px; margin-block: -5px }
+  .deck-tasks .board { gap: 12px }
+  .deck-tasks:not(.directory) .overview h1 { font-size: 22px }
+  .deck-tasks:not(.directory) .overview > .row { justify-content: space-between }
+  .deck-tasks:not(.directory) .overview > .row .space { display: none }
+  .deck-tasks .overview nav { flex-wrap: nowrap; justify-content: space-between; gap: 0; margin-top: 10px }
+  .deck-tasks .overview nav button { gap: 5px; flex: 1; justify-content: center; min-height: 45px }
+  .deck-tasks .filters.expanded { gap: 10px }
+  .deck-tasks .filters select { min-height: 40px }
+  .deck-tasks button.task-row { padding: 14px }
+  .deck-tasks .task-row .row { gap: 5px }
+  .deck-tasks .task-detail { padding: 16px }
+  .deck-tasks .next-decision { min-height: 44px }
+  .deck-tasks .task-detail h2 { font-size: 20px }
+  .deck-tasks dialog button { min-height: 42px }
+  .deck-tasks .task-list .filters :is(input,select), .deck-tasks form :is(input,textarea,select) { font-size: 16px }
   .deck-tasks .filters select { flex: 1 }
+}
+@media (max-width: 860px) {
+  .deck-tasks .task-heading .cross-link { display: none }
+  .deck-tasks .task-heading select[aria-label] { max-width: 64% }
+  .deck-tasks .task-heading .view-toggle + select { width: 100%; max-width: none }
+}
+@media (max-width: 700px) {
+  .deck-tasks .overview nav svg { display: none }
+}
+@media (max-width: 560px) {
+  .deck-tasks .view-toggle a { font-size: 13px; padding: 8px 10px }
+  .deck-tasks .view-toggle svg { display: none }
+  .deck-tasks .task-heading { gap: 6px }
+  .deck-tasks .overview nav .tab-title { display: none }
+  .deck-tasks .overview nav .short-title { display: inline }
+  .deck-tasks .overview nav button { flex: auto; padding: 7px 2px; gap: 4px; white-space: nowrap }
+  .deck-tasks .overview nav b { padding: 1px 4px; font-size: 11px }
+  .deck-tasks .overview nav { overflow-x: auto }
+  .deck-tasks .task-detail .detail-meta { gap: 6px }
+}
+@media (max-width: 375px) {
+  .deck-tasks .overview nav button { flex-direction: column-reverse; gap: 2px; padding: 5px 0 }
+  .deck-tasks .task-detail, .deck-tasks .focus-panel:not(.report-actions) { padding: 12px }
 }
 @media screen { .deck-tasks .print-only { display: none } }
 @media print {

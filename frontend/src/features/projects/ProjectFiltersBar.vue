@@ -49,6 +49,7 @@
         <button
           class="btn-view"
           :class="{ active: viewMode === 'card' }"
+          :aria-pressed="viewMode === 'card'"
           @click="onViewModeChange('card')"
           title="卡片视图"
         >
@@ -62,6 +63,7 @@
         <button
           class="btn-view"
           :class="{ active: viewMode === 'list' }"
+          :aria-pressed="viewMode === 'list'"
           @click="onViewModeChange('list')"
           title="列表视图"
         >
@@ -159,6 +161,9 @@ function onViewModeChange(mode: ViewMode) {
 .btn-view {
   background: transparent;
   border: none;
+  color: var(--text-secondary);
+  min-width: 36px;
+  min-height: 36px;
   padding: 6px 8px;
   border-radius: 4px;
   cursor: pointer;
@@ -169,12 +174,12 @@ function onViewModeChange(mode: ViewMode) {
 }
 
 .btn-view:hover {
-  background: rgba(59, 130, 246, 0.1);
+  background: var(--wash);
 }
 
 .btn-view.active {
-  background: var(--primary-color);
-  color: white;
+  background: var(--accent);
+  color: var(--card-bg);
 }
 
 .btn-view .icon {
@@ -183,7 +188,23 @@ function onViewModeChange(mode: ViewMode) {
   stroke: currentColor;
 }
 
-.btn-view.active .icon {
-  stroke: white;
+@media (max-width: 680px) {
+  .filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+
+  .filter-group {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .filter-group select, .view-toggle { min-height: 44px }
+  .filter-group select { min-width: 0; padding: 6px }
+  .btn-view { flex: 1 }
 }
 </style>

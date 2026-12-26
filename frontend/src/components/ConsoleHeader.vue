@@ -1,10 +1,21 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { useTheme } from '../composables/useTheme'
+import DeckIcon from './DeckIcon.vue'
 import LogoutButton from './LogoutButton.vue'
 
 const auth = useAuthStore()
 const { currentTheme, toggleTheme } = useTheme()
+const menuOpen = ref(false)
+const menuButton = ref<HTMLButtonElement>()
+function closeMenu() {
+  menuOpen.value = false
+  menuButton.value?.focus()
+}
+function onFocusOut(event: FocusEvent) {
+  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) menuOpen.value = false
+}
 </script>
 
 <template>
@@ -14,15 +25,22 @@ const { currentTheme, toggleTheme } = useTheme()
         <img :src="currentTheme === 'dark' ? '/res/icon-white.png' : '/res/icon-black.png'" alt="">PilotDeck
       </RouterLink>
       <div class="links" role="navigation" aria-label="主导航">
-        <RouterLink v-if="auth.isOwner" to="/tasks">任务中心</RouterLink>
-        <RouterLink v-if="auth.isOwner" to="/workspaces">工作空间</RouterLink>
-        <RouterLink to="/projects">项目</RouterLink>
-        <RouterLink v-if="auth.isOwner" to="/access">Agent 接入</RouterLink>
+        <RouterLink v-if="auth.isOwner" to="/tasks"><DeckIcon name="tasks" />任务中心</RouterLink>
+        <RouterLink v-if="auth.isOwner" to="/workspaces"><DeckIcon name="spaces" />工作空间</RouterLink>
+        <RouterLink to="/projects"><DeckIcon name="folder" />项目管理</RouterLink>
+        <RouterLink v-if="auth.isOwner" to="/access"><DeckIcon name="plug" />Agent 接入</RouterLink>
       </div>
-      <div class="tools">
-        <slot name="tools" />
-        <button @click="toggleTheme">{{ currentTheme === 'dark' ? '浅色' : '深色' }}</button>
-        <LogoutButton />
+      <div class="tools" @focusout="onFocusOut" @keydown.esc="closeMenu">
+        <button class="menu-trigger" ref="menuButton" aria-label="更多操作" aria-controls="console-options"
+          :aria-expanded="menuOpen" @click="menuOpen=!menuOpen"><DeckIcon name="more" /></button>
+        <div id="console-options" class="options" :class="{open: menuOpen}" @click="menuOpen=false">
+          <slot name="tools" />
+          <button @click="toggleTheme" :title="currentTheme==='dark' ? '切换浅色' : '切换深色'">
+            <DeckIcon :name="currentTheme==='dark' ? 'sun' : 'moon'" />
+            <span>{{ currentTheme==='dark' ? '浅色' : '深色' }}</span>
+          </button>
+          <LogoutButton />
+        </div>
         <slot />
       </div>
     </div>
@@ -30,43 +48,57 @@ const { currentTheme, toggleTheme } = useTheme()
 </template>
 
 <style scoped>
-.console-header {
-  background: var(--header-bg);
-  border-bottom: 1px solid var(--border-color);
-  font-size: 14px;
-}
-.header-inner, .links, .tools, .brand {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.header-inner { max-width: 1380px; margin: auto; padding: 13px 4vw; gap: 12px 32px }
+.console-header { background: var(--header-bg); border-bottom: 1px solid var(--border-color); font-size: 14px }
+.header-inner, .links, .tools, .brand, .options, .links a { display: flex; align-items: center }
+.header-inner { max-width: 1440px; margin: auto; padding: 0 4vw; gap: 24px; min-height: 68px }
 .brand { gap: 6px; font-size: 21px; font-weight: 800; letter-spacing: -.04em }
-.brand img { height: 34px; width: 34px; object-fit: contain }
-.links { gap: 6px }
-.links a { padding: 7px 12px; color: var(--text-secondary); border-radius: 8px }
-.links a.router-link-active, .links a:hover { color: var(--accent); background: var(--wash) }
+.brand img { height: 34px; width: 34px; object-fit: contain; mix-blend-mode: multiply }
+[data-theme="dark"] .brand img { mix-blend-mode: screen }
+.links { gap: 4px; align-self: stretch }
+.links a {
+  position: relative; height: 100%; gap: 7px; padding: 8px 13px; color: var(--text-secondary);
+  white-space: nowrap; font-weight: 500;
+}
+.links a.router-link-active, .links a:hover { color: var(--accent) }
 .links a.router-link-active { font-weight: 700 }
-.tools { margin-left: auto; gap: 6px }
+.links a.router-link-active::after { content: ""; position: absolute; inset: auto 10px -1px; height: 3px; background: currentColor; border-radius: 3px }
+.tools { margin-left: auto; gap: 10px; position: relative }
+.options { gap: 3px }
 .tools :deep(button) {
-  cursor: pointer; color: var(--text-secondary); font: inherit; padding: 7px 10px;
-  background: transparent; border-radius: 8px; border: 1px solid transparent;
+  display: inline-flex; gap: 6px; align-items: center; justify-content: center; white-space: nowrap;
+  color: var(--text-secondary); font: inherit; padding: 8px 10px; min-height: 38px;
+  background: transparent; border-radius: 9px; border: 1px solid transparent;
 }
 .tools :deep(button:hover) { background: var(--bg-secondary); color: var(--text-primary) }
-.tools :deep(button.primary) { background: var(--text-primary); color: var(--bg-color); padding-inline: 15px }
+.tools :deep(button.primary) { background: var(--accent); color: var(--card-bg); padding-inline: 15px; font-weight: 650 }
+.tools :deep(button.primary:hover) { filter: brightness(.94) }
 .tools :deep(button:disabled) { cursor: default; opacity: .5 }
-@media (max-width: 940px) {
-  .header-inner { gap: 8px; justify-content: space-between }
-  .links { gap: 0 }
-  .links a { padding-inline: 7px }
-  .tools { width: 100%; gap: 2px }
-  .tools :deep(button.primary) { margin-left: auto }
+.tools .menu-trigger { display: none }
+@media (max-width: 1210px) {
+  .header-inner { gap: 14px }
+  .links a { padding-inline: 8px }
+  .tools { gap: 4px }
+  .tools :deep(button) { padding-inline: 7px }
 }
-@media (max-width: 430px) {
-  .console-header { font-size: 13px }
-  .brand { font-size: 17px; gap: 3px }
-  .brand img { width: 27px; height: 27px }
-  .links a, .tools :deep(button) { padding-inline: 5px }
+@media (max-width: 1100px) {
+  .tools .menu-trigger { display: flex; min-width: 38px }
+  .options { display: none }
+  .options.open {
+    display: grid; position: absolute; top: calc(100% + 6px); right: 0; z-index: 80;
+    min-width: 155px; padding: 6px; border: 1px solid var(--border-color);
+    background: var(--card-bg); box-shadow: var(--shadow-md); border-radius: 12px;
+  }
+  .options :deep(button) { min-height: 42px; justify-content: flex-start; padding-inline: 12px }
 }
+@media (max-width: 860px) {
+  .header-inner { flex-wrap: wrap; justify-content: space-between; gap: 2px; padding-top: 7px }
+  .links { order: 3; width: 100%; justify-content: space-between }
+  .links a { min-height: 42px; padding: 6px 3px; gap: 4px; font-size: 13px }
+  .links a.router-link-active::after { inset-inline: 1px }
+  .brand { font-size: 18px; gap: 4px }
+  .brand img { width: 28px; height: 28px }
+  .tools :deep(button.primary) { font-size: 13px; padding-inline: 10px }
+}
+@media (max-width: 435px) { .links .deck-icon { display: none } }
 @media print { .console-header { display: none } }
 </style>

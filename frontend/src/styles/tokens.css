@@ -1,5 +1,5 @@
 :root {
-  --accent: #116c64;
+  --accent: #096c61;
   --wash: #e3f5ef;
   /* Brand Colors - monochrome with cool accent */
   --primary-500: #111827;
@@ -21,14 +21,14 @@
 
   /* Semantic Priorities */
   --priority-low-bg: #f3f4f6; --priority-low-text: #4b5563;
-  --priority-medium-bg: #e0f2fe; --priority-medium-text: #0369a1;
-  --priority-high-bg: #ffedd5; --priority-high-text: #c2410c;
+  --priority-medium-bg: #e0f2fe; --priority-medium-text: #075f92;
+  --priority-high-bg: #ffedd5; --priority-high-text: #9c440c;
   --priority-urgent-bg: #fee2e2; --priority-urgent-text: #b91c1c;
 
   /* Neutrals & Surfaces */
   --bg-color: #f6f7f9;
   --bg-secondary: #eceff3;
-  --bg-gradient: radial-gradient(circle at top, #ffffff 0%, #f6f7f9 54%, #eceff3 100%);
+  --bg-gradient: #f4f6f9;
   
   --card-bg: #ffffff;
   --card-border: rgba(203, 213, 225, 0.7);
@@ -40,8 +40,8 @@
 
   /* Text */
   --text-primary: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #7b879c;
+  --text-secondary: #4c5b70;
+  --text-muted: #607088;
 
   /* UI Elements */
   --border-color: #e2e8f0;
@@ -71,9 +71,9 @@
   /* Deep Space Backgrounds */
   --bg-color: #080b12;
   --bg-secondary: #111827;
-  --bg-gradient: radial-gradient(circle at top, #16202f 0%, #0d1420 40%, #080b12 100%);
+  --bg-gradient: #0c131f;
   
-  --card-bg: rgba(17, 24, 39, 0.92);
+  --card-bg: #141f2f;
   --card-border: rgba(148, 163, 184, 0.22);
   
   --header-bg: rgba(8, 11, 18, 0.9);
@@ -84,7 +84,9 @@
   /* Text */
   --text-primary: #f8fafc;
   --text-secondary: #cbd5e1;
-  --text-muted: #8090a9;
+  --text-muted: #a4b3c6;
+  --secondary-color: #b6c4d5;
+  --secondary-hover: #e2e8f0;
   --border-color: rgba(148, 163, 184, 0.22);
 
   /* Semantic Statuses (Dark Mode) */

@@ -37,25 +37,30 @@ export function useTaskFilters(tasks: Ref<TaskSummary[]>, projectName: (id: stri
   const search = ref('')
   const sort = ref<TaskSort>('smart')
   const tabs = computed(() => [
-    { key: 'all', title: '全部任务', count: tasks.value.length },
-    { key: 'owner', title: '待我处理', count: tasks.value.filter(task => matchesTab(task, 'owner')).length },
-    { key: 'queue', title: '审批队列', count: tasks.value.filter(task => matchesTab(task, 'queue')).length },
-    { key: 'active', title: '执行跟踪', count: tasks.value.filter(task => matchesTab(task, 'active')).length },
-    { key: 'done', title: '交付报告', count: tasks.value.filter(task => matchesTab(task, 'done')).length },
-  ])
+    { key: 'all', title: '全部任务', short: '全部', icon: 'tasks', count: tasks.value.length },
+    { key: 'owner', title: '待我处理', short: '待我处理', icon: 'inbox', count: tasks.value.filter(task => matchesTab(task, 'owner')).length },
+    { key: 'queue', title: '审批队列', short: '审批', icon: 'decision', count: tasks.value.filter(task => matchesTab(task, 'queue')).length },
+    { key: 'active', title: '执行跟踪', short: '跟进', icon: 'progress', count: tasks.value.filter(task => matchesTab(task, 'active')).length },
+    { key: 'done', title: '交付报告', short: '报告', icon: 'report', count: tasks.value.filter(task => matchesTab(task, 'done')).length },
+  ] as const)
 
-  const visible = computed(() => {
+  // Keep the other stages available when one bar is selected.
+  const matching = computed(() => {
     const query = search.value.trim().toLowerCase()
-    const matching = tasks.value.filter(task => {
-      if (!matchesTab(task, bucket.value) || (state.value && task.state !== state.value)) return false
+    return tasks.value.filter(task => {
+      if (!matchesTab(task, bucket.value)) return false
+      if (!query) return true
       const fields = [
         task.title, task.id, task.area, task.goal, projectName(task.projectId),
+        task.stage, task.next, task.approvalKind,
         task.agent, task.sessionId, task.observedSessionId, task.reportSummary, task.lastDetail,
       ]
       return fields.join(' ').toLowerCase().includes(query)
     })
-    return matching.sort((left, right) => compareTasks(left, right, sort.value))
   })
+  const visible = computed(() => matching.value
+    .filter(task => !state.value || task.state === state.value)
+    .sort((left, right) => compareTasks(left, right, sort.value)))
 
   // Display sorting never changes which eligible task is recommended first.
   const recommended = computed(() => {
@@ -64,8 +69,8 @@ export function useTaskFilters(tasks: Ref<TaskSummary[]>, projectName: (id: stri
   })
   const distribution = computed(() => {
     const counts = new Map<TaskState, number>()
-    for (const task of visible.value) counts.set(task.state, (counts.get(task.state) || 0) + 1)
+    for (const task of matching.value) counts.set(task.state, (counts.get(task.state) || 0) + 1)
     return counts
   })
-  return { bucket, state, search, sort, tabs, visible, recommended, distribution }
+  return { bucket, state, search, sort, tabs, matching, visible, recommended, distribution }
 }

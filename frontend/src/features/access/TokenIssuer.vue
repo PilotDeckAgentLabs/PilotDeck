@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import type { ProjectOption } from '../tasks/model'
 import { issueToken, type AgentToken, type TokenPolicy } from './api'
 
-defineProps<{ projects: ProjectOption[] }>()
-const emit = defineEmits<{ issued: [metadata: AgentToken] }>()
+const props = defineProps<{ projects: ProjectOption[]; projectId?: string }>()
+const emit = defineEmits<{ issued: [metadata: AgentToken]; saved: [] }>()
 const dialog = ref<HTMLDialogElement>()
+const copyButton = ref<HTMLButtonElement>()
+const deadlineField = ref<HTMLInputElement>()
 const name = ref('')
 const role = ref<TokenPolicy['role']>('worker')
 const scope = ref('')
@@ -22,7 +24,8 @@ onMounted(() => window.addEventListener('pagehide', clearSecret))
 onUnmounted(() => window.removeEventListener('pagehide', clearSecret))
 
 function open() {
-  name.value = message.value = deadline.value = scope.value = ''
+  name.value = message.value = deadline.value = ''
+  scope.value = props.projectId || ''
   role.value = 'worker'
   validity.value = '30'
   dialog.value?.showModal()
@@ -30,10 +33,15 @@ function open() {
 
 async function submit() {
   if (busy.value || secret.value) return
+  if (!name.value || !scope.value) {
+    message.value = !name.value ? '请输入 Agent 名称。' : '请选择授权的项目范围。'
+    return
+  }
   const expires = validity.value === 'custom' ? Date.parse(deadline.value)
     : Date.now() + Number(validity.value) * 86_400_000
   if (validity.value !== 'never' && !(expires > Date.now())) {
     message.value = '请设置未来的到期时间。'
+    deadlineField.value?.focus()
     return
   }
   message.value = ''
@@ -47,8 +55,10 @@ async function submit() {
     // The credential lives only in this dialog. Never include it in the list or toast.
     if (dialog.value?.open) secret.value = token
     emit('issued', metadata)
+    await nextTick()
+    copyButton.value?.focus()
   } catch (error) {
-    message.value = String(error) + '。若响应中断，请先刷新列表核实创建结果。'
+    message.value = (error instanceof Error ? error.message : '创建失败') + '。若响应中断，请先刷新列表核实创建结果。'
   } finally {
     busy.value = false
   }
@@ -68,15 +78,15 @@ defineExpose({ open })
   <dialog ref="dialog" aria-labelledby="issuer-heading" @close="secret = ''" @cancel="busy && $event.preventDefault()">
     <template v-if="secret">
       <h2 id="issuer-heading">请保存 Token</h2>
-      <p>{{ name }} 的令牌仅显示一次。关闭后无法再次查看，如遗失请吊销并重新创建。</p>
+      <p>{{ name }} 的令牌只显示一次。请保存到凭据管理器，勿粘贴到聊天或笔记。遗失后请吊销并重新创建。</p>
       <code class="secret">{{ secret }}</code>
-      <p role="status">{{ message }}</p>
+      <p role="status">{{ message || '保存后，继续安装 Skill 并验证身份。' }}</p>
       <div class="buttons">
-        <button type="button" @click="copySecret">复制 Token</button>
-        <button type="button" class="primary" @click="dialog?.close()">已保存，关闭</button>
+        <button ref="copyButton" type="button" @click="copySecret">复制 Token</button>
+        <button type="button" class="primary" @click="clearSecret(); emit('saved')">已保存，关闭</button>
       </div>
     </template>
-    <form v-else @submit.prevent="submit">
+    <form v-else @submit.prevent="submit" @input="message=''">
       <h2 id="issuer-heading">创建 API Token</h2>
       <label>名称<input v-model.trim="name" required maxlength="80" placeholder="例如，社区运营执行方" autofocus></label>
       <label>角色
@@ -93,7 +103,10 @@ defineExpose({ open })
           <option value="*">全部项目（含未来项目）</option>
         </select>
       </label>
-      <small v-if="role === 'supervisor' && scope === '*'" class="warning">全局主管还能管理项目和调用旧版 Agent 接口。请确认需要跨项目权限。</small>
+      <small v-if="!projects.length">暂无项目。只授权单个项目时，请先<RouterLink to="/projects">前往创建项目</RouterLink>。</small>
+      <small v-if="scope === '*'" class="warning">
+        此授权覆盖现有和未来的全部项目。<template v-if="role === 'supervisor'">全局主管还能管理项目并调用旧版 Agent 接口。</template>
+      </small>
       <label>有效期
         <select v-model="validity">
           <option value="7">7 天</option>
@@ -103,11 +116,12 @@ defineExpose({ open })
           <option value="never">长期有效</option>
         </select>
       </label>
-      <label v-if="validity === 'custom'">到期时间（本地）<input type="datetime-local" v-model="deadline" required></label>
+      <label v-if="validity === 'custom'">到期时间（本地）<input ref="deadlineField" type="datetime-local" v-model="deadline" required></label>
+      <small v-if="validity==='never'" class="warning">此授权不会自动过期，停用 Agent 时请手动吊销。</small>
       <p v-if="message" role="alert">{{ message }}</p>
       <div class="buttons">
         <button type="button" :disabled="busy" @click="dialog?.close()">取消</button>
-        <button class="primary" :disabled="busy || !name || !scope">{{ busy ? '创建中…' : '确认创建' }}</button>
+        <button class="primary" :disabled="busy">{{ busy ? '创建中…' : '确认创建' }}</button>
       </div>
     </form>
   </dialog>

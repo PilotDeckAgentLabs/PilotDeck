@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useToast } from '../../composables/useToast'
 import { taskStatus, needsOwner, time, findings, codexLink } from './presentation'
 import type { TaskDetail, TaskSummary, ProjectOption } from './model'
@@ -7,21 +8,30 @@ import { getTask } from './api'
 import TaskReport from './TaskReport.vue'
 import TaskTimeline from './TaskTimeline.vue'
 import EvidenceChart from './EvidenceChart.vue'
+import DeckIcon from '../../components/DeckIcon.vue'
+import TaskArtifacts from './TaskArtifacts.vue'
 import TaskActions from './TaskActions.vue'
 
-const props = defineProps<{ task: TaskDetail; projects: ProjectOption[]; tasks: TaskSummary[]; nextDecision?: TaskSummary; projectName: string }>()
+const props = defineProps<{ task: TaskDetail; projects: ProjectOption[]; tasks: TaskSummary[]; nextDecision?: TaskSummary; projectName: string; overdue: boolean; stale: boolean }>()
 const emit = defineEmits<{ refresh: []; back: []; follow: []; open: [id: string] }>()
 const toast = useToast()
 const desk = ref<HTMLElement>()
-const checking = computed(() => props.task.lastAction === 'clarify')
+const viewingHistory = ref(false)
+const takingOver = ref(false)
+const checking = computed(() => props.task.lastAction === 'clarify' && !takingOver.value)
+watch(() => props.task.version, () => { takingOver.value = false })
+const actionArea = ref<HTMLElement>()
+function jumpToActions() {
+  actionArea.value?.scrollIntoView({ block: 'center' })
+  actionArea.value?.querySelector('button')?.focus({ preventScroll: true })
+}
 const lastNote = computed(() => props.task.events.filter(event => event.action === 'clarify').pop())
 onMounted(() => {
   const panel = desk.value
   if (!panel) return
   panel.focus({ preventScroll: true })
-  if (panel.getBoundingClientRect().top < 0 || window.matchMedia('(max-width: 860px)').matches) {
-    panel.scrollIntoView({ block: 'start' })
-  }
+  if (window.matchMedia('(max-width: 860px)').matches) window.scrollTo({ top: 0 })
+  else if (panel.getBoundingClientRect().top < 0) panel.scrollIntoView({ block: 'start' })
 })
 const reports = computed(() => props.task.events.flatMap(e => e.report ? [e.report] : []))
 const preview = computed(() => props.task.delivery?.work ? props.task.events.filter(e => e.delivery).pop()?.previewPng : null)
@@ -29,10 +39,16 @@ const sessionLink = computed(() => {
   const id = props.task.sessionId
   return props.task.codexProjectId ? codexLink(id) : undefined
 })
+const route = useRoute()
+let copyRequest = 0
+onBeforeUnmount(() => { copyRequest++ })
 async function copy() {
+  const request = ++copyRequest
+  const current = () => request === copyRequest && route.query.task === props.task.id && !props.stale
   let t: TaskDetail
   try { t = await getTask(props.task.id) }
-  catch (e) { toast.error(String(e)); return }
+  catch (e) { if (current()) toast.error(String(e)); return }
+  if (!current() || t.id !== props.task.id) return
   if (t.mappingChanged || t.version !== props.task.version || t.state !== 'assigned' || t.sentAt) {
     toast.warning('任务或工作空间已变化，请核对后再通知')
     emit('refresh')
@@ -46,8 +62,10 @@ async function copy() {
     '按所属工程权限执行。重读任务并核对最新版本后领取，按任务 ID 回报里程碑、卡点和制品。需审批时先暂停，并等待 Owner 对本次请求作出决定。',
     '结项请向主管回报关键步骤、成果、制品引用、验证、限制和后续价值。'
   ].filter(Boolean).join('\n')
-  try { await navigator.clipboard.writeText(text); toast.success('委派单已复制，尚未发送') }
-  catch { toast.error('浏览器未允许复制，请手动选取任务信息') }
+  try {
+    await navigator.clipboard.writeText(text)
+    if (current()) toast.success('已复制「' + t.title + '」委派单，尚未发送')
+  } catch { if (current()) toast.error('浏览器未允许复制，请手动选取任务信息') }
 }
 </script>
 
@@ -57,25 +75,42 @@ async function copy() {
       <button class="plain no-print" @click="emit('back')">← 列表</button>
       <small>{{ task.state==='unrouted' ? task.area : [projectName, task.area].filter(Boolean).join(' / ') }}</small>
       <span class="space"></span>
-      <span class="badge" :class="checking ? '' : task.state">{{ taskStatus(task) }}</span>
+      <span class="badge" :class="checking ? '' : task.state">{{ takingOver ? '由你处理' : taskStatus(task) }}</span>
     </div>
     <h2 id="task-heading">{{ task.title }}</h2>
+    <div v-if="!task.report" class="row detail-owner">
+      <small v-if="task.agent && task.state!=='running'">执行方 · {{ task.agent }}</small>
+      <small v-else-if="task.state==='todo'">主管安排执行</small>
+      <small><DeckIcon name="clock" /> {{ time(task.updatedAt) }} 更新</small>
+      <button v-if="task.pending && (task.pending.detail.length + task.pending.resume.length > 260 || task.pending.detail.split('\n').length > 6)"
+        class="plain no-print" @click="jumpToActions">前往处理 ↓</button>
+    </div>
     <div v-if="task.report" class="print-only">
       <p>{{ task.goal }}</p><p v-if="task.acceptance">验收标准　{{ task.acceptance }}</p>
     </div>
-    <TaskReport v-if="task.report" :key="task.report.version" :latest="task.report" :reports="reports" :preview="preview" />
+    <TaskReport v-if="task.report" :key="task.report.version" @history-change="viewingHistory=$event" :latest="task.report" :reports="reports" :preview="preview" />
 
-    <section class="focus-panel" :class="{ 'needs-decision': needsOwner(task), 'report-actions': task.report }">
+    <section v-if="!viewingHistory" class="focus-panel" :class="{ 'needs-decision': needsOwner(task), 'report-actions': task.report }">
+      <div v-if="(overdue || task.mappingChanged) && ['assigned','running'].includes(task.state)" class="alert">
+        <b>{{ task.mappingChanged ? '工作空间已变化，请核对会话' : '超过 24 小时未更新，请跟进执行方' }}</b>
+        <p v-if="task.mappingChanged">确认原执行已停止后再重新委派。</p>
+        <a v-if="sessionLink" :href="sessionLink">前往执行会话 ↗</a>
+        <RouterLink v-else-if="task.projectId" :to="{path:'/workspaces',query:{project:task.projectId,task:task.id}}">查看工作空间 →</RouterLink>
+      </div>
       <div v-if="checking || task.lastAction==='respond'" class="reply">
         <h3>{{ checking ? '等待主管核对 · 暂无需操作' : '主管已回复' }}</h3>
         <p v-if="!checking && lastNote"><b>你的说明</b>　{{ lastNote.detail }}</p>
-        <p>{{ task.lastDetail }}</p>
+        <p><b v-if="checking">你的说明　</b>{{ task.lastDetail }}</p>
       </div>
-      <template v-if="task.pending">
-        <h3>{{ checking ? '原申请' : '请你审批' }} · {{ task.pending.kind }}</h3>
+      <details v-if="task.pending && checking" class="original-request">
+        <summary>查看原申请 · {{ task.pending.kind }}</summary>
+        <p>{{ task.pending.detail }}</p><p>通过后　{{ task.pending.resume }}</p>
+      </details>
+      <template v-else-if="task.pending">
+        <h3><DeckIcon name="decision" /> {{ task.pending.kind==='人工登录' ? '请在原应用完成登录' : '请你审批 · ' + task.pending.kind }}</h3>
         <p>{{ task.pending.detail }}</p>
         <p class="consequence"><b>通过后</b>　{{ task.pending.resume }}</p>
-        <small v-if="task.pending.kind==='人工登录'">请在原应用登录，勿在此填写凭据。</small>
+        <small v-if="task.pending.kind==='人工登录'">登录成功后再确认。请勿在此填写密码或验证码。</small>
       </template>
       <template v-else-if="task.state==='unrouted'">
         <h3>{{ checking ? '项目尚未确认' : '这项任务属于哪个项目？' }}</h3>
@@ -87,7 +122,7 @@ async function copy() {
         <h3>{{ task.recovered ? '历史成果' : '交付成果' }} · {{ checking ? '暂缓验收' : '请你验收' }}</h3>
         <p v-if="task.acceptance"><b>验收标准</b>　{{ task.acceptance }}</p>
         <p>{{ task.delivery.result }}</p>
-        <p><b>制品</b>　{{ task.delivery.artifact }}</p>
+        <TaskArtifacts :artifact="task.delivery.artifact" />
         <p><b>验证</b>　{{ task.delivery.verification }}</p>
         <p v-if="task.delivery.limits"><b>遗留问题</b>　{{ task.delivery.limits }}</p>
         <EvidenceChart v-if="task.delivery.chart" :chart="task.delivery.chart" />
@@ -97,28 +132,35 @@ async function copy() {
         </details>
       </template>
       <template v-else-if="task.state==='running'">
-        <h3>{{ task.agent || 'Agent' }} 正在执行</h3>
+        <h3>{{ overdue || task.mappingChanged ? '上次执行进展' : (task.agent || 'Agent') + ' 正在执行' }}</h3>
         <p v-if="task.stage"><b>当前阶段</b>　{{ task.stage }}</p>
         <p v-if="task.lastDetail">{{ task.lastDetail }}</p>
         <p v-if="task.next"><b>接下来</b>　{{ task.next }}</p>
-        <small>由 Agent 回报进展，暂无需你操作</small>
+        <small v-if="!overdue && !task.mappingChanged"><DeckIcon name="check" /> 由 Agent 回报进展，暂无需你操作</small>
       </template>
       <template v-else-if="task.state==='assigned'">
-        <h3>{{ task.mappingChanged ? '工作空间已变化' : task.sentAt ? '等待 ' + task.agent + ' 领取' : task.lastAction==='approve' ? '已批准，等待主管恢复委派' : '等待主管通知 ' + task.agent }}</h3>
-        <p v-if="task.mappingChanged">请核对会话和执行情况。确认原执行停止后再重新委派。</p>
-        <p v-else-if="task.next">{{ task.next }}</p>
+        <h3>{{ task.sentAt ? '等待 ' + task.agent + ' 领取' : task.lastAction==='approve' ? '已批准，等待主管恢复委派' : '等待主管通知 ' + task.agent }}</h3>
+        <p v-if="task.next">{{ task.next }}</p>
+        <small v-if="!task.sentAt && !task.mappingChanged">登记后还需通知执行方。复制委派单不会发送消息，确认送达后再记录。</small>
       </template>
       <template v-else-if="task.state==='paused'">
-        <h3>{{ task.lastAction==='deny' ? '已驳回，任务暂停中' : '任务暂停中' }}</h3><p>{{ task.next || task.lastDetail }}</p>
+        <h3>{{ task.lastAction==='deny' ? '已驳回，任务暂停中' : task.lastAction==='return' ? '已退回，等待补充' : task.lastAction==='pause' ? '执行遇到阻塞' : '任务暂停中' }}</h3>
+        <p v-if="!checking && task.lastAction!=='respond'">{{ task.lastDetail || task.next }}</p>
+        <small v-if="!checking">如需恢复，请先核实阻塞已解除，再重新委派。</small>
       </template>
       <template v-else-if="task.state==='todo'">
         <h3>{{ task.finding && task.finding!=='open' ? '等待主管核实进度' : '待委派给 Agent' }}</h3>
         <p>{{ task.next || task.goal }}</p>
-        <small v-if="task.lastAction==='route'">项目已确认，等待主管安排执行会话。</small>
+        <small v-if="task.finding && task.finding!=='open'">先核对已有进展，避免重复委派。</small>
+        <small v-else>主管可安排执行。你也可以手动登记，指定接收任务的 Agent。</small>
       </template>
-      <TaskActions :task="task" :projects="projects" @refresh="emit('refresh')" @saved="desk?.scrollIntoView({ block: 'start' })" @follow="emit('follow')">
-        <button v-if="task.state==='assigned' && !task.sentAt && !task.mappingChanged" @click="copy">复制委派单</button>
-      </TaskActions>
+      <p v-if="stale" class="alert" role="alert">任务未同步，暂时无法操作。<button @click="emit('refresh')">重试</button></p>
+      <fieldset ref="actionArea" aria-label="任务操作" :disabled="stale" :inert="stale" class="action-area">
+        <TaskActions :task="task" :projects="projects" @refresh="emit('refresh')" @takeover="takingOver=true"
+          @saved="desk?.scrollIntoView({ block: 'start' })" @follow="emit('follow')">
+          <button v-if="task.state==='assigned' && !task.sentAt && !task.mappingChanged" @click="copy"><DeckIcon name="copy" /> 复制委派单</button>
+        </TaskActions>
+      </fieldset>
     </section>
     <button v-if="nextDecision && !needsOwner(task)" class="attention next-decision no-print" @click="emit('open',nextDecision.id)">
       <b>下一项待处理</b><span class="clip">{{ nextDecision.title }}</span>→
@@ -141,7 +183,7 @@ async function copy() {
       <p>任务编号　{{ task.id }} · v{{ task.version }}</p>
       <div class="row no-print">
         <a v-if="sessionLink" :href="sessionLink">在 Codex 中打开执行会话 ↗</a>
-        <RouterLink v-if="task.projectId" :to="{path:'/workspaces',query:{project:task.projectId}}">工作空间 ↗</RouterLink>
+        <RouterLink v-if="task.projectId" :to="{path:'/workspaces',query:{project:task.projectId,task:task.id}}">工作空间 ↗</RouterLink>
       </div>
     </details>
     <div class="row no-print">

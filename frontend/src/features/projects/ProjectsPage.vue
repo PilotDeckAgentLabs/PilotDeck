@@ -9,7 +9,13 @@
     />
 
     <main class="container">
-      <!-- Filters bar -->
+      <div class="projects-title">
+        <h1>项目管理</h1>
+        <span v-if="!loading && !error" role="status">
+          <template v-if="filteredProjects.length !== projects.length">筛选出 {{ filteredProjects.length }} 个 · </template>
+          共 {{ projects.length }} 个项目
+        </span>
+      </div>
       <ProjectFiltersBar />
 
       <!-- Loading state -->
@@ -20,7 +26,7 @@
 
       <!-- Error state -->
       <div v-else-if="error" class="error-state">
-        <div class="error-icon">⚠️</div>
+        <DeckIcon class="error-icon" name="plug" />
         <h3>连接失败</h3>
         <p>{{ error }}</p>
         <button @click="loadProjects" class="btn btn-secondary">重试连接</button>
@@ -28,11 +34,14 @@
 
       <!-- Empty state -->
       <div v-else-if="filteredProjects.length === 0" class="empty-state">
-        <div class="empty-icon">📂</div>
+        <DeckIcon class="empty-icon" name="folder" />
         <h3>{{ projects.length === 0 ? '暂无项目' : '未找到匹配项目' }}</h3>
-        <p>{{ projects.length === 0 ? '开始你的第一个项目管理之旅' : '尝试调整筛选条件' }}</p>
+        <p v-if="projects.length === 0">创建项目后，可在这里查看项目详情、进度和记录。</p>
         <button v-if="projects.length === 0" @click="openAddModal" class="btn btn-primary">
           创建新项目
+        </button>
+        <button v-else class="btn btn-secondary" @click="projectsStore.setFilters({ status: '', priority: '', category: '', search: '' })">
+          清除筛选
         </button>
       </div>
 
@@ -104,7 +113,11 @@
                   @input="setDraftValue(project.id, 'name', ($event.target as HTMLInputElement).value)"
                   @blur="saveInlineField(project, 'name')"
                   @keydown.enter.prevent="saveInlineField(project, 'name')"
+                  :aria-label="'项目名称 · ' + project.name"
                 />
+                <RouterLink v-if="auth.isOwner" class="project-tasks-link" draggable="false"
+                  :to="{ path: '/tasks', query: { project: project.id } }"
+                  :aria-label="'查看任务 · ' + project.name" @click.stop>查看任务 →</RouterLink>
               </td>
               <td class="project-id-cell">
                 <code class="table-project-id" :title="project.id">#{{ project.id.slice(0, 8) }}</code>
@@ -217,10 +230,12 @@
 <script setup lang="ts">
 import { ref, onMounted, reactive } from 'vue'
 import { useProjectsStore } from './store'
+import { useAuthStore } from '../../stores/auth'
 import { useToast } from '../../composables/useToast'
 import { storeToRefs } from 'pinia'
 import type { Project, ProjectFormData, ProjectStatus, ProjectPriority } from './model'
 import ProjectHeader from './ProjectHeader.vue'
+import DeckIcon from '../../components/DeckIcon.vue'
 import ProjectFiltersBar from './ProjectFiltersBar.vue'
 import ProjectCard from './ProjectCard.vue'
 import ProjectFormModal from './ProjectFormModal.vue'
@@ -228,6 +243,7 @@ import StatsModal from './StatsModal.vue'
 import ProjectDetailModal from './ProjectDetailModal.vue'
 import OpsModal from '../../components/OpsModal.vue'
 
+const auth = useAuthStore()
 const projectsStore = useProjectsStore()
 const { projects, filteredProjects, loading, error, viewMode, sortMode } = storeToRefs(projectsStore)
 const { showToast } = useToast()
@@ -509,9 +525,50 @@ onMounted(() => {
 }
 
 .container {
-  max-width: 1600px;
+  max-width: 1380px;
   margin: 0 auto;
-  padding: 24px;
+  padding: 20px 4vw;
+}
+
+.projects-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
+.projects-title h1 {
+  color: var(--text-primary);
+  font-size: 28px;
+  line-height: 1.35;
+  margin: 0;
+}
+
+.projects-page :deep(.project-tasks-link) {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 6px 10px;
+  min-height: 36px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--accent);
+  background: var(--wash);
+}
+
+.projects-page :deep(.project-tasks-link:hover) {
+  text-decoration: underline;
+}
+
+@media (max-width: 680px) {
+  .projects-page :deep(.project-tasks-link) { min-height: 44px }
+  .projects-page .projects-grid { gap: 14px }
 }
 
 /* States */
@@ -538,21 +595,21 @@ onMounted(() => {
 }
 
 .empty-icon, .error-icon {
-  font-size: 48px;
-  margin-bottom: 16px;
-  opacity: 0.5;
+  width: 42px;
+  height: 42px;
+  color: var(--accent);
 }
 
 .empty-state h3, .error-state h3 {
   font-size: 18px;
   color: var(--text-primary);
-  margin-bottom: 8px;
+  margin: 12px 0 16px;
 }
 
 /* Grid view */
 .projects-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 24px;
   animation: fadeIn 0.4s ease-out;
 }
@@ -588,8 +645,8 @@ onMounted(() => {
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: var(--border-radius);
-  overflow: hidden;
-  box-shadow: var(--shadow-md);
+  overflow-x: auto;
+  box-shadow: var(--shadow-sm);
   backdrop-filter: var(--backdrop-blur);
 }
 
@@ -694,6 +751,10 @@ onMounted(() => {
   background: var(--card-bg);
 }
 
+.project-name-cell {
+  min-width: 180px;
+}
+
 .project-name-input {
   font-weight: 600;
 }
@@ -743,9 +804,9 @@ onMounted(() => {
 }
 
 .copy-table-btn.copied {
-  background: var(--success-color);
-  border-color: var(--success-color);
-  color: white;
+  background: var(--wash);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 /* Progress Bar in Table */
@@ -789,12 +850,12 @@ onMounted(() => {
 }
 
 .btn-primary {
-  background: var(--primary-color);
-  color: white;
+  background: var(--accent);
+  color: var(--card-bg);
 }
 
 .btn-secondary {
-  background: white;
+  background: var(--card-bg);
   color: var(--text-primary);
   border: 1px solid var(--border-color);
 }

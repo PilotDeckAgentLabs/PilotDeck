@@ -17,7 +17,7 @@
             </button>
           </div>
         </div>
-        <button @click="$emit('close')" class="btn-close">×</button>
+        <button @click="$emit('close')" class="btn-close" aria-label="关闭项目详情">×</button>
       </div>
 
       <div class="modal-tabs">
@@ -72,10 +72,9 @@
             <p>{{ project.category || '-' }}</p>
           </div>
           <div class="detail-section">
-            <label>进度</label>
+            <label>进度 <span class="progress-text">{{ project.progress }}%</span></label>
             <div class="progress-bar-wrapper">
               <div class="progress-bar" :style="{ width: `${project.progress}%` }"></div>
-              <span class="progress-text">{{ project.progress }}%</span>
             </div>
           </div>
         </div>
@@ -403,6 +402,8 @@ async function copyProjectId() {
 
 .header-content {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding-right: 16px;
 }
 
@@ -456,9 +457,9 @@ async function copyProjectId() {
 }
 
 .copy-id-btn.copied {
-  background: var(--success-color);
-  border-color: var(--success-color);
-  color: white;
+  background: var(--wash);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .btn-close {
@@ -505,11 +506,12 @@ async function copyProjectId() {
 }
 
 .tab-btn.active {
-  color: var(--primary-color);
-  border-bottom-color: var(--primary-color);
+  color: var(--accent);
+  border-bottom-color: var(--accent);
 }
 
 .modal-body {
+  overflow-wrap: anywhere;
   padding: 24px;
   overflow-y: auto;
   flex: 1;
@@ -687,9 +689,8 @@ async function copyProjectId() {
 }
 
 .progress-bar-wrapper {
-  position: relative;
   width: 100%;
-  height: 24px;
+  height: 8px;
   background: var(--bg-secondary);
   border-radius: 12px;
   overflow: hidden;
@@ -698,15 +699,12 @@ async function copyProjectId() {
 
 .progress-bar {
   height: 100%;
-  background: linear-gradient(90deg, var(--primary-color), var(--primary-hover));
+  background: var(--accent);
   transition: width 0.3s;
 }
 
 .progress-text {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
+  float: right;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-primary);
@@ -763,8 +761,8 @@ async function copyProjectId() {
 }
 
 .btn-primary {
-  background: var(--primary-color);
-  color: white;
+  background: var(--accent);
+  color: var(--card-bg);
 }
 
 .btn-primary:hover {
@@ -782,7 +780,7 @@ async function copyProjectId() {
 }
 
 .btn-danger {
-  background: var(--danger-color);
+  background: #b91c1c;
   color: white;
 }
 
@@ -800,5 +798,15 @@ async function copyProjectId() {
   .orders-summary {
     grid-template-columns: repeat(2, minmax(120px, 1fr));
   }
+}
+
+@media (max-width: 600px) {
+  .modal-overlay { padding: 10px }
+  .modal-header, .modal-body, .modal-footer { padding: 14px }
+  .modal-header h2 { font-size: 18px; max-height: 16vh; overflow-y: auto }
+  .tab-btn { padding: 8px 4px; font-size: 13px; min-height: 44px }
+  .btn-close, .modal-footer button { min-height: 44px }
+  .btn-close { min-width: 40px }
+  .orders-summary, .detail-row { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px }
 }
 </style>
