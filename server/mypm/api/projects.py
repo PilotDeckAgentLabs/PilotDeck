@@ -2,7 +2,7 @@
 """Projects API endpoints."""
 
 from sqlite3 import IntegrityError
-from flask import Blueprint, jsonify, request, current_app
+from flask import Blueprint, jsonify, request, current_app, g
 
 from ..domain.errors import ProjectNotFoundError, ValidationError, ConcurrencyConflictError
 from ..domain.auth import require_login_or_agent
@@ -31,7 +31,8 @@ def list_projects():
         projects, metadata = service.list_projects(
             status=status,
             priority=priority,
-            category=category
+            category=category,
+            project_id=g.agent.project_id if "agent" in g else None
         )
         
         return jsonify({

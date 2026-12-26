@@ -165,16 +165,9 @@ def admin_operation():
 - Required for backup/restore/deploy operations
 - Must match `PM_ADMIN_TOKEN` environment variable
 
-#### 3. Agent Token Auth (Optional)
-```python
-@require_agent  # Optional if PM_AGENT_TOKEN not set
-def agent_endpoint():
-    # Header: X-PM-Agent-Token: <PM_AGENT_TOKEN>
-    # ...
-```
+#### 3. Agent identity
 
-- If `PM_AGENT_TOKEN` is configured, agent endpoints require this header
-- If not configured, agent endpoints are open
+For Agent requests, provide `X-PM-Agent-Token`. The owner issues separate credentials at `/access`. Missing credentials never allow anonymous Agent access. See [scope and session rules](API_REFERENCE.md). Schema v7 adds credential digests and request history.
 
 ### `server/mypm/domain/errors.py`
 
@@ -410,7 +403,7 @@ update_project(
 - `POST /api/agent/events` - Append event
 - `POST /api/agent/actions` - Semantic actions
 
-**Auth**: `@require_agent` (optional if `PM_AGENT_TOKEN` not set)
+**Auth**: global supervisor token for legacy Agent writes
 
 **Agent Actions**:
 Semantic operations that update projects and create audit events:

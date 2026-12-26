@@ -13,14 +13,21 @@ const emit = defineEmits<{ refresh: []; back: []; follow: []; open: [id: string]
 const toast = useToast()
 const reports = computed(() => props.task.events.flatMap(e => e.report ? [e.report] : []))
 const preview = computed(() => props.task.events.filter(e => e.delivery).pop()?.previewPng)
+const sessionLink = computed(() => {
+  const id = props.task.sessionId
+  return props.task.codexProjectId && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)
+    ? 'codex://threads/' + id : undefined
+})
 async function copy() {
   const t = props.task
   const text = [
     '任务 ' + t.id + ' · v' + t.version + ' ' + t.title, '目标 ' + t.goal, '验收 ' + t.acceptance,
     '项目 ' + props.projectName + ' / ' + t.projectId, '执行会话 ' + t.sessionId, '下一步 ' + t.next,
+    t.codexProjectId && 'Codex 工程 ' + t.codexProjectId, t.workspace && '工作目录 ' + t.workspace,
+    t.workerTokenId && '执行方身份 ID ' + t.workerTokenId + '（用 whoami 核对，切勿传递凭据）',
     '按所属工程权限执行。凭当前版本领取，按任务 ID 回报里程碑、卡点和制品。需审批时先暂停，并等待 Owner 对本次请求作出决定。',
     '结项请向主管回报关键步骤、成果、制品引用、验证、限制和后续价值。'
-  ].join('\n')
+  ].filter(Boolean).join('\n')
   try { await navigator.clipboard.writeText(text); toast.success('委派单已复制，尚未发送') }
   catch { toast.error('浏览器未允许复制，请手动选取任务信息') }
 }
@@ -34,9 +41,11 @@ async function copy() {
       <span class="badge" :class="task.state">{{ states[task.state] }}</span>
     </div>
     <h2>{{ task.title }}</h2>
-    <small>#{{ task.id }} · v{{ task.version }}</small>
-    <p>{{ task.goal }}</p>
-    <p v-if="task.acceptance"><b>验收标准</b>　{{ task.acceptance }}</p>
+    <div :class="{ 'print-only': task.report }">
+      <small>#{{ task.id }} · v{{ task.version }}</small>
+      <p>{{ task.goal }}</p>
+      <p v-if="task.acceptance"><b>验收标准</b>　{{ task.acceptance }}</p>
+    </div>
     <div v-if="task.state==='unrouted'" class="alert">
       <b>请确认所属项目</b><p>{{ task.candidates || '如需新项目，请先在项目页创建。确认前不会委派。' }}</p>
     </div>
@@ -47,11 +56,18 @@ async function copy() {
     </div>
     <p v-else-if="task.next" :class="{alert:task.state==='paused'}"><b>下一步</b>　{{ task.next }}</p>
     <details :open="!task.report">
-      <summary>来源与执行会话</summary>
+      <summary>{{ task.report ? '目标、来源与执行会话' : '来源与执行会话' }}</summary>
+      <div v-if="task.report" class="no-print">
+        <small>#{{ task.id }} · v{{ task.version }}</small>
+        <p>{{ task.goal }}</p>
+        <p v-if="task.acceptance"><b>验收标准</b>　{{ task.acceptance }}</p>
+      </div>
       <p v-if="task.source">{{ task.source }}</p>
       <p v-if="task.reason">{{ task.reason }}</p>
       <p v-if="task.agent">{{ task.agent }} · {{ task.sessionId }}<br>{{ task.workspace }} {{ task.codexProjectId }}</p>
       <p v-else>尚未委派</p>
+      <p v-if="sessionLink" class="no-print"><a :href="sessionLink">在 Codex 中打开执行会话 ↗</a></p>
+      <p v-if="task.workerTokenId">执行方 Token ID　<code>{{ task.workerTokenId }}</code></p>
       <p v-if="task.stage">最近阶段　{{ task.stage }}</p>
       <button v-if="task.sessionId" class="no-print" @click="copy">复制委派单</button>
     </details>

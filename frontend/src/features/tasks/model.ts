@@ -41,11 +41,13 @@ export interface Report extends Delivery {
   version: number; at: string; summary: string; checks: string; followup: string; change: string
 }
 export interface TaskEvent {
+  tokenId?: string; tokenName?: string; workerTokenId?: string
   version: number; at: string; action: TaskEventKind; actor: TaskRole
   detail?: string; artifact?: string; sessionId: string; agent: string; stage?: string; next?: string
   previewPng?: string | null; approval?: Approval; delivery?: Delivery; report?: Report; workspace?: string; codexProjectId?: string
 }
 export interface TaskSnapshot extends TaskIdentity {
+  workerTokenId?: string
   parentId: string; acceptance: string; source: string; sourceKey: string
   candidates: string; codexProjectId: string; workspace: string
   pending: Approval | null; delivery?: Delivery; report: Report | null; reportVersion: number
@@ -55,6 +57,7 @@ export interface TaskDetail extends TaskSnapshot {
   availableActions: TaskAction[]
 }
 export type TaskField = 'projectId' | 'agent' | 'sessionId' | 'workspace' | 'codexProjectId'
+  | 'workerTokenId'
   | 'next' | 'stage' | 'detail' | 'artifact' | 'kind' | 'resume' | 'work' | 'result'
   | 'verification' | 'limits' | 'value' | 'summary' | 'checks' | 'followup'
 export type ActionFields = Partial<Record<TaskField, string>>

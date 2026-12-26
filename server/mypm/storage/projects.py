@@ -95,11 +95,15 @@ class ProjectsStore(Store):
         status: Optional[str] = None,
         priority: Optional[str] = None,
         category: Optional[str] = None,
+        project_id: Optional[str] = None,
     ) -> Tuple[List[Project], Dict]:
         conn = connect(self.db_path)
         try:
             where = []
             args: List[Any] = []
+            if project_id is not None:
+                where.append("id=?")
+                args.append(project_id)
             if status:
                 where.append("status=?")
                 args.append(status)
@@ -117,10 +121,11 @@ class ProjectsStore(Store):
 
             rows = conn.execute(sql, tuple(args)).fetchall()
             projects = [self._row_to_project(r) for r in rows]
-            meta = {
-                "total": len(projects),
-                "lastUpdated": _meta_get(conn, "projects.lastUpdated"),
-            }
+            if project_id is None:
+                updated = _meta_get(conn, "projects.lastUpdated")
+            else:
+                updated = projects[0]["updatedAt"] if projects else None
+            meta = {"total": len(projects), "lastUpdated": updated}
             return projects, meta
         finally:
             conn.close()

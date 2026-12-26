@@ -2,7 +2,7 @@
 """Application factory."""
 
 import os
-from flask import Flask, send_from_directory
+from flask import Flask, send_from_directory, request, jsonify
 from flask_cors import CORS
 
 from .config import Config
@@ -82,8 +82,6 @@ def create_app(config: Config | None = None) -> Flask:
     @app.before_request
     def _block_during_restore():
         # Keep admin endpoints available to complete restore request.
-        from flask import request, jsonify
-
         maint = app.extensions.get('maintenance') or {}
         if not maint.get('restoring_db'):
             return None
@@ -99,10 +97,22 @@ def create_app(config: Config | None = None) -> Flask:
             "error": "Service is restoring database. Please retry shortly.",
         }), 503
     
+    @app.before_request
+    def check_browser_origin():
+        if not request.blueprint or request.blueprint in {"meta", "admin_ops"}:
+            return None
+        origin = request.headers.get("Origin")
+        if (request.headers.get("Sec-Fetch-Site") == "cross-site"
+                or (origin and origin not in {request.host_url.rstrip("/"), os.getenv("PM_WEB_ORIGIN")})):
+            return jsonify(success=False, error="请在本站操作"), 403
+        return None
+
     # Register blueprints
-    from .api import projects, stats, meta, agent, agent_ops, admin_ops, auth
+    from .api import projects, stats, meta, agent, agent_ops, admin_ops, auth, access
     from .tasks import routes as tasks
     
+    app.register_blueprint(access.bp, url_prefix='/api')
+    app.after_request(access.record_usage)
     app.register_blueprint(auth.bp, url_prefix='/api/auth')
     app.register_blueprint(tasks.bp, url_prefix='/api/tasks')
     app.register_blueprint(projects.bp, url_prefix='/api/projects')
@@ -151,7 +161,6 @@ def create_app(config: Config | None = None) -> Flask:
     # Error handlers
     @app.errorhandler(404)
     def not_found(error):
-        from flask import jsonify
         return jsonify({
             "success": False,
             "error": "资源未找到"
@@ -159,7 +168,6 @@ def create_app(config: Config | None = None) -> Flask:
 
     @app.errorhandler(500)
     def internal_error(error):
-        from flask import jsonify
         return jsonify({
             "success": False,
             "error": "服务器内部错误"

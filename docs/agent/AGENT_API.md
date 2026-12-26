@@ -2,7 +2,7 @@
 
 This document targets automation / agent clients.
 
-Base URL: `http://<host>:<port>/api`
+Base URL: `https://<host>/api`
 
 ## Response Envelope
 
@@ -29,14 +29,19 @@ Notes:
 - `data` on failures is optional and may contain structured details.
 - Some endpoints also return `message`.
 
-## Auth (Optional)
+## Agent authentication and tasks
 
-PilotDeck is local-first.
+Supply `X-PM-Agent-Token` for Agent requests. The signed-in Owner creates an individual credential for each Agent. Inject it as `PILOTDECK_TOKEN` in the client environment. The static server credentials `PM_AGENT_TOKEN` and `PM_TASK_WORKER_TOKEN` remain for compatibility. Missing configuration no longer allows anonymous Agent requests. Keep `PM_ADMIN_TOKEN` separate for operations.
 
-- If `PM_AGENT_TOKEN` is NOT set: agent endpoints are open.
-- If `PM_AGENT_TOKEN` IS set: send `X-PM-Agent-Token: <token>` (or `X-PM-Token`).
+- `GET /agent/me` returns public `id`, `name`, `role`, `projectId` and `expiresAt`. Scoped supervisors may read and update their project and manage its tasks. Legacy runs, events, actions and usage APIs require a global supervisor. Workers use only identity and task endpoints.
+- `GET /tasks` filters by `projectId`, `sessionId` and `state`. `POST /tasks` creates a task. `GET /tasks/<id>` includes history. `POST /tasks/<id>/actions` accepts an `action` and the current `version`. Workers must specify project and session. Supervisors should bind each assignment to the intended `workerTokenId`. Only Owner sessions may decide approvals.
+- See the [Skill](PILOTDECK_SKILL.md) for the task workflow. The legacy project sync examples below assume Bash and loopback. Use authorized HTTPS addresses remotely. In a trusted shell with tracing disabled and the credential injected, define this function first.
 
-Admin/ops endpoints are separate and require `PM_ADMIN_TOKEN` via `X-PM-Token`.
+```bash
+pilotdeck_curl() {
+  printf 'X-PM-Agent-Token: %s\n' "${PILOTDECK_TOKEN:?Missing PILOTDECK_TOKEN}" | curl --header @- "$@"
+}
+```
 
 ## HTTP Method Semantics (Quick Primer)
 
@@ -117,7 +122,7 @@ Custom fields:
 Returns server capabilities and enums.
 
 ```bash
-curl -s http://localhost:8689/api/meta
+pilotdeck_curl -s http://localhost:8689/api/meta
 ```
 
 ## Projects
@@ -130,13 +135,13 @@ Query params (optional):
 - `category`
 
 ```bash
-curl -s 'http://localhost:8689/api/projects?status=in-progress&priority=high'
+pilotdeck_curl -s 'http://localhost:8689/api/projects?status=in-progress&priority=high'
 ```
 
 ### GET `/projects/<projectId>`
 
 ```bash
-curl -s http://localhost:8689/api/projects/proj-aaa
+pilotdeck_curl -s http://localhost:8689/api/projects/proj-aaa
 ```
 
 ### POST `/projects`
@@ -163,7 +168,7 @@ Request body:
 Example: update status and progress
 
 ```bash
-curl -s -X PATCH http://localhost:8689/api/projects/proj-aaa \
+pilotdeck_curl -s -X PATCH http://localhost:8689/api/projects/proj-aaa \
   -H 'Content-Type: application/json' \
   -d '{
     "ifUpdatedAt": "2026-01-30T12:34:56.000000",
@@ -175,7 +180,7 @@ curl -s -X PATCH http://localhost:8689/api/projects/proj-aaa \
 Example: add a tag (tags are stored as a full array)
 
 ```bash
-curl -s -X PATCH http://localhost:8689/api/projects/proj-aaa \
+pilotdeck_curl -s -X PATCH http://localhost:8689/api/projects/proj-aaa \
   -H 'Content-Type: application/json' \
   -d '{
     "ifUpdatedAt": "2026-01-30T12:34:56.000000",
@@ -458,7 +463,7 @@ Responses:
 - HTTP 200 + `message: "event exists"`: the same `id` already exists
 
 ```bash
-curl -s -X POST http://localhost:8689/api/agent/events \
+pilotdeck_curl -s -X POST http://localhost:8689/api/agent/events \
   -H 'Content-Type: application/json' \
   -d '{
     "id": "evt-unique-001",
@@ -491,7 +496,7 @@ Ordering:
 - Returned in ascending time order.
 
 ```bash
-curl -s 'http://localhost:8689/api/agent/events?projectId=proj-aaa&limit=50'
+pilotdeck_curl -s 'http://localhost:8689/api/agent/events?projectId=proj-aaa&limit=50'
 ```
 
 ## Agent Runs
@@ -547,7 +552,7 @@ Responses:
 - HTTP 200 + `message: "run exists"`: the same `id` already exists
 
 ```bash
-curl -s -X POST http://localhost:8689/api/agent/runs \
+pilotdeck_curl -s -X POST http://localhost:8689/api/agent/runs \
   -H 'Content-Type: application/json' \
   -d '{
     "projectId": "proj-aaa",
@@ -638,7 +643,7 @@ Supported `type`:
 Example:
 
 ```bash
-curl -s -X POST http://localhost:8689/api/agent/actions \
+pilotdeck_curl -s -X POST http://localhost:8689/api/agent/actions \
   -H 'Content-Type: application/json' \
   -d '{
     "agentId": "opencode/sisyphus",
@@ -706,22 +711,22 @@ Notes for clients:
 
 ```bash
 # 1) Discover capabilities
-curl -s http://localhost:8689/api/meta
+pilotdeck_curl -s http://localhost:8689/api/meta
 
 # 2) Pick a project
 proj='proj-aaa'
-cur=$(curl -s http://localhost:8689/api/projects/$proj)
+cur=$(pilotdeck_curl -s http://localhost:8689/api/projects/$proj)
 
 # 3) Start a run
-run=$(curl -s -X POST http://localhost:8689/api/agent/runs -H 'Content-Type: application/json' -d '{"projectId":"proj-aaa","agentId":"my-agent","title":"Work"}')
+run=$(pilotdeck_curl -s -X POST http://localhost:8689/api/agent/runs -H 'Content-Type: application/json' -d '{"projectId":"proj-aaa","agentId":"my-agent","title":"Work"}')
 
 # 4) Patch project with optimistic concurrency (replace <updatedAt> with the real value you fetched)
-curl -s -X PATCH http://localhost:8689/api/projects/$proj \
+pilotdeck_curl -s -X PATCH http://localhost:8689/api/projects/$proj \
   -H 'Content-Type: application/json' \
   -d '{"ifUpdatedAt":"<updatedAt>","progress":30,"status":"in-progress"}'
 
 # 5) Append an audit event
-curl -s -X POST http://localhost:8689/api/agent/events \
+pilotdeck_curl -s -X POST http://localhost:8689/api/agent/events \
   -H 'Content-Type: application/json' \
   -d '{"type":"note","projectId":"proj-aaa","message":"Updated progress to 30%"}'
 ```

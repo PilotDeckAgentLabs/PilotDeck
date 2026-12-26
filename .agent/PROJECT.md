@@ -8,7 +8,7 @@
 
 ## Objective
 
-Deliver a self-hosted ProjectOps x AgentOps console where humans and agents can advance project execution with auditable runs/events/actions, conflict-safe updates, and cost observability.
+Deliver a self-hosted task console. Supervisors turn backlog items into assignments, project sessions record progress and submit evidence, and humans resolve project ambiguity and approval requests. Keep versioned delivery reports and follow-up tasks. Project activity and model costs are supporting features.
 
 ## Scope
 

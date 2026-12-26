@@ -110,6 +110,7 @@ class Task(Assignment):
 
 
 class TaskSnapshot(Task, total=False):
+    workerTokenId: str
     delivery: Delivery
 
 
@@ -122,6 +123,9 @@ class _EventHeader(TypedDict):
 class TaskEvent(_EventHeader, total=False):
     """Action-specific evidence. The service stamps version and assignment before saving."""
 
+    tokenId: str
+    tokenName: str
+    workerTokenId: str
     version: int
     sessionId: str
     agent: str

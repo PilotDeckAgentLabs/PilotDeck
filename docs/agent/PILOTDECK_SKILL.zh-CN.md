@@ -1,4 +1,18 @@
-# PilotDeckSkill 设计说明
+# PilotDeck Skill 使用说明
+
+一个可核验的目标对应一项任务。主管从清单获取候选并核对项目，项目会话执行和回报，人类 Owner 处理归属与审批。主管验收后发布可追溯的报告。
+
+从工程根目录执行 `python pilotdeck-skill/scripts/pilotdeck.py install`。使用 Owner 创建的独立凭据，经环境注入 `PILOTDECK_TOKEN` 和授权的 `PILOTDECK_URL`。进入安装目录，运行 `python scripts/pilotdeck.py doctor` 和 `python scripts/pilotdeck.py whoami` 核对身份。
+
+- [安装、升级与凭据](../../pilotdeck-skill/references/authentication.md)
+- [项目范围与更新](../../pilotdeck-skill/references/projects.md)
+- [本地扫描、推荐、委派和执行](../../pilotdeck-skill/references/tasks.md)
+- [审批队列与恢复](../../pilotdeck-skill/references/approvals.md)
+- [交付、验收和历史报告](../../pilotdeck-skill/references/reports.md)
+
+## 可选的项目状态同步
+
+以下是通过 HTTP 同步项目状态文件的独立工作流，仅供全局主管按需执行。任务操作无需维护状态文件。
 
 本技能用于让 Agent 在推进项目时：
 1) 更新本地状态文档；
@@ -20,7 +34,7 @@
 - `project.name`: 项目显示名称（必填，映射到 `projects.name`）
 - `baseUrl`: PilotDeck API base URL（默认来自状态文件 `pilotdeck.base_url`）
 - `agentId`: Agent 标识（由 agent 运行时提供）
-- `agentToken`: 优先读取环境变量 `PM_AGENT_TOKEN`（或 `X-PM-Token`）
+- `agentToken`: 由宿主注入 `PILOTDECK_TOKEN`，请求头 `X-PM-Agent-Token`
 
 ## 工作流（推荐）
 
@@ -73,6 +87,6 @@
 
 ## 失败策略
 
-- 网络失败：重试 1-3 次，退避 250ms -> 1s。
+- 网络失败时先核对远端记录，避免重复写入。
 - 400/404：记录 event，标记 run 失败。
 - 409：执行冲突流程（拉取最新 + 合并 + 重试）。

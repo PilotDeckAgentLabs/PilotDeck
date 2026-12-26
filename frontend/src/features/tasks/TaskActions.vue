@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import type { ProjectOption, TaskDetail, TaskAction, ActionFields } from './model'
 import { actions } from './presentation'
 import { submitAction } from './api'
+import { listTokens, tokenState, type AgentToken } from '../access/api'
 import { fields, labels } from './actionFields'
 import { useToast } from '../../composables/useToast'
 
@@ -11,6 +12,21 @@ const emit = defineEmits<{ refresh: []; follow: [] }>()
 const toast = useToast()
 const busy = ref(false)
 const draft = ref<ActionFields>({})
+const workers = ref<AgentToken[]>([])
+const loadingWorkers = ref(false)
+const workersError = ref('')
+async function loadWorkers() {
+  if (loadingWorkers.value) return
+  workers.value = []
+  workersError.value = ''
+  loadingWorkers.value = true
+  try {
+    workers.value = (await listTokens()).filter(token =>
+      token.role === 'worker' && tokenState(token) === 'active' &&
+      (!token.projectId || token.projectId === props.task.projectId))
+  } catch (reason) { workersError.value = String(reason) }
+  finally { loadingWorkers.value = false }
+}
 const mode = ref<TaskAction | ''>('')
 const version = ref(0)
 const recorded = ['claim', 'pause', 'step', 'milestone', 'request', 'deliver']
@@ -23,7 +39,8 @@ function begin(action: TaskAction) {
   mode.value = action
   version.value = props.task.version
   const t = props.task
-  draft.value = action === 'assign' ? { agent:t.agent, sessionId:t.sessionId, workspace:t.workspace, codexProjectId:t.codexProjectId }
+  if (action === 'assign') loadWorkers()
+  draft.value = action === 'assign' ? { agent:t.agent, sessionId:t.sessionId, workerTokenId:t.workerTokenId || '', workspace:t.workspace, codexProjectId:t.codexProjectId }
     : action === 'revise' && t.report ? { summary:t.report.summary, checks:t.report.checks, followup:t.report.followup }
     : action === 'request' ? { kind:'人工登录' } : {}
 }
@@ -63,10 +80,23 @@ async function save() {
         <select v-if="key==='projectId'" required v-model="draft[key]">
           <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
         </select>
+        <template v-else-if="key==='workerTokenId'">
+          <select v-model="draft.workerTokenId" :disabled="loadingWorkers || !!workersError">
+            <option value="">不绑定 · 按项目与会话核对</option>
+            <option v-for="worker in workers" :key="worker.id" :value="worker.id">
+              {{ worker.name }} · {{ worker.id.slice(0,8) }}
+            </option>
+          </select>
+          <small v-if="workersError" role="alert">{{ workersError }} · 请重新点击登记委派</small>
+          <small v-else-if="loadingWorkers">正在加载有效身份…</small>
+          <small v-else-if="draft.workerTokenId && !workers.some(w => w.id === draft.workerTokenId)">原绑定不可用，请重新选择。</small>
+          <small v-else-if="draft.workerTokenId">只有绑定的执行方能直接领取与回报，主管和管理员仍可代记。</small>
+          <small v-else>不绑定时，同范围的其他执行方凭会话 ID 也可领取。<RouterLink to="/access">管理 Token →</RouterLink></small>
+        </template>
         <textarea v-else-if="['detail','summary','checks','result','work','artifact','verification'].includes(key)" v-model="draft[key]"></textarea>
         <input v-else v-model="draft[key]">
       </label>
       <div class="row"><button type="button" @click="mode=''">取消</button>
-        <button class="primary" :disabled="busy">{{ mode==='approve' ? '确认通过本次申请' : mode==='deny' ? '确认驳回本次申请' : '确认' + actions[mode] }}</button></div>
+        <button class="primary" :disabled="busy || (mode==='assign' && (loadingWorkers || !!workersError))">{{ mode==='approve' ? '确认通过本次申请' : mode==='deny' ? '确认驳回本次申请' : '确认' + actions[mode] }}</button></div>
     </form>
 </template>

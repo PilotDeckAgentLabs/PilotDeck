@@ -24,15 +24,24 @@ For detailed Agent API guide, see [../../docs/agent/AGENT_API.md](../../docs/age
 ### Admin Operations (Token Header)
 Header: `X-PM-Token: <PM_ADMIN_TOKEN>`
 
-### Agent API (Optional Token Header)
-Header: `X-PM-Agent-Token: <PM_AGENT_TOKEN>`  
-If `PM_AGENT_TOKEN` is not configured, agent endpoints are open.
+### Agent access and lifecycle
 
----
+Use `X-PM-Agent-Token` with the issued secret. The [Skill](../../pilotdeck-skill/references/authentication.md) reads `PILOTDECK_TOKEN`. Optional legacy server settings `PM_AGENT_TOKEN` and `PM_TASK_WORKER_TOKEN` must differ. Remove unused shared secrets after migration. They are managed outside the Web UI. Agent requests without credentials return 401.
+
+| Endpoint | Authority and result |
+| --- | --- |
+| `GET /api/access/skill.zip` | Owner session. Matching offline Skill installer and guides. |
+| `POST /api/access/tokens` | Owner session. Send `name` (1–80 characters), `role` (supervisor or worker), `projectId` (existing project or null for all projects) and `expiresAt` (future ISO 8601 with offset or null). Returns 201 and `data.token` only once with metadata. |
+| `GET /api/access/tokens` | Owner session. Metadata only, including id, name, role, scope, creation, last use, expiration and revocation timestamps. |
+| `POST /api/access/tokens/<id>/revoke` | Owner session. Idempotent. Future requests with this credential return 401. |
+| `GET /api/access/tokens/<id>/audit` | Owner session. Latest 100 authenticated uses, including denied actions. Stores time, method, route template, status and action, excluding secrets and request bodies. |
+| `GET /api/agent/me` | Agent token. Returns public id, name, role, projectId and expiresAt. |
+
+A scoped supervisor may list, read and update its project and manage tasks within it. A global supervisor can also create projects, manage unassigned work and call legacy Agent APIs. Workers only have identity and task access. Supply the public worker ID in `workerTokenId` on `assign` to restrict worker access to that credential. Without binding, trusted workers in scope can access the assignment with matching project and session. Owners and supervisors can still record receipts on behalf of a worker. The event records the authenticated identity separately. Revoke a lost credential, recall its active assignment when safe and assign a new worker. Resolve pending owner decisions first.
 
 ## Task API
 
-Task endpoints require an admin session (owner), a configured supervisor token or a distinct worker token. Both tokens use `X-PM-Agent-Token`. An unset token does not grant task access. The shared worker credential is intended for trusted sessions. See [Skill command examples](../../pilotdeck-skill/references/tasks.md).
+Task endpoints require an admin session (owner), a configured supervisor token or a distinct worker token. Both tokens use `X-PM-Agent-Token`. Unconfigured credentials do not grant task access. The shared worker credential is intended for trusted sessions. See [Skill command examples](../../pilotdeck-skill/references/tasks.md).
 
 | Method and path | Behavior |
 | --- | --- |
@@ -48,22 +57,22 @@ Task endpoints require an admin session (owner), a configured supervisor token o
 |----------|----------|--------|------|
 | **Meta** | `/api/health` | GET | None |
 | **Meta** | `/api/meta` | GET | None |
-| **Projects** | `/api/projects` | GET | Session |
-| **Projects** | `/api/projects` | POST | Session |
-| **Projects** | `/api/projects/<id>` | GET | Session |
-| **Projects** | `/api/projects/<id>` | PUT/PATCH | Session |
-| **Projects** | `/api/projects/<id>` | DELETE | Session |
-| **Projects** | `/api/projects/reorder` | POST | Session |
-| **Projects** | `/api/projects/batch` | POST | Session |
-| **Stats** | `/api/stats` | GET | Session |
-| **Stats** | `/api/stats/tokens` | GET | Session |
+| **Projects** | `/api/projects` | GET | Session or supervisor (scope rules above) |
+| **Projects** | `/api/projects` | POST | Session or supervisor (scope rules above) |
+| **Projects** | `/api/projects/<id>` | GET | Session or supervisor (scope rules above) |
+| **Projects** | `/api/projects/<id>` | PUT/PATCH | Session or supervisor (scope rules above) |
+| **Projects** | `/api/projects/<id>` | DELETE | Session or supervisor (scope rules above) |
+| **Projects** | `/api/projects/reorder` | POST | Session or supervisor (scope rules above) |
+| **Projects** | `/api/projects/batch` | POST | Session or supervisor (scope rules above) |
+| **Stats** | `/api/stats` | GET | Session or supervisor (scope rules above) |
+| **Stats** | `/api/stats/tokens` | GET | Session or supervisor (scope rules above) |
 | **Agent** | `/api/agent/runs` | GET/POST | Agent Token or session for GET only |
 | **Agent** | `/api/agent/runs/<id>` | GET/PATCH | Agent Token |
 | **Agent** | `/api/agent/events` | GET/POST | Agent Token or session for GET only |
 | **Agent** | `/api/agent/actions` | POST | Agent Token |
-| **Agent Ops** | `/api/agent/profiles` | GET/POST | Session |
-| **Agent Ops** | `/api/agent/capabilities` | GET/POST | Session |
-| **Agent Ops** | `/api/agent/usage` | GET/POST | Agent Token |
+| **Agent Ops** | `/api/agent/profiles` | GET/POST | Global supervisor or session for GET only |
+| **Agent Ops** | `/api/agent/capabilities` | GET/POST | Global supervisor or session for GET only |
+| **Agent Ops** | `/api/agent/usage` | GET/POST | Global supervisor or session for GET only |
 | **Admin** | `/api/admin/backup` | GET | Admin Token |
 | **Admin** | `/api/admin/restore` | POST | Admin Token |
 | **Admin** | `/api/admin/deploy` | POST | Admin Token |

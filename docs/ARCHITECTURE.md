@@ -8,6 +8,10 @@ This document provides a high-level system architecture overview for all develop
 
 ---
 
+## Agent access
+
+`/access` manages per-Agent credentials and distributes the matching Skill. The owner session controls issuance and revocation. `server/mypm/api/access.py` exposes identity and usage history. `storage/agent_tokens.py` stores short metadata and secret digests in schema v7. The task service enforces scope and optional worker binding. See [permissions](../server/docs/API_REFERENCE.md).
+
 ## System Overview
 
 PilotDeck tracks work as independently reviewable tasks. A project provides long-lived context and a route to an external execution session. The default `/tasks` queue and the project-specific queue opened from `/projects` share one source of truth.

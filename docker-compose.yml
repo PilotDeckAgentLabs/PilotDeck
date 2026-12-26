@@ -13,5 +13,8 @@ services:
       PM_DB_FILE: /app/data/pm.db
       PM_ADMIN_TOKEN: ${PM_ADMIN_TOKEN:-}
       PM_AGENT_TOKEN: ${PM_AGENT_TOKEN:-}
+      PM_TASK_WORKER_TOKEN: ${PM_TASK_WORKER_TOKEN:-}
+      PM_WEB_ORIGIN: ${PM_WEB_ORIGIN:-}
+      PM_SECRET_KEY: ${PM_SECRET_KEY:-}
     volumes:
       - ./data:/app/data

@@ -11,6 +11,7 @@ function matchesTab(task: TaskSummary, tab: string): boolean {
   switch (tab) {
     case 'owner': return ['waiting', 'unrouted', 'paused', 'review'].includes(task.state)
     case 'queue': return Boolean(task.approvalKind)
+    case 'active': return ['assigned', 'running', 'paused'].includes(task.state)
     case 'done': return task.state === 'done'
     default: return true
   }
@@ -37,6 +38,7 @@ export function useTaskFilters(tasks: Ref<TaskSummary[]>, projectName: (id: stri
     { key: 'all', title: '全部任务', count: tasks.value.length },
     { key: 'owner', title: '待我处理', count: tasks.value.filter(task => matchesTab(task, 'owner')).length },
     { key: 'queue', title: '审批队列', count: tasks.value.filter(task => matchesTab(task, 'queue')).length },
+    { key: 'active', title: '执行跟踪', count: tasks.value.filter(task => matchesTab(task, 'active')).length },
     { key: 'done', title: '交付报告', count: tasks.value.filter(task => matchesTab(task, 'done')).length },
   ])
 

@@ -31,6 +31,13 @@ function printReport() { window.print() }
         <h2>{{ report.summary }}</h2><p>{{ report.checks }}</p>
       </div>
       <p v-if="report.change">修订说明　{{ report.change }}</p>
+      <figure v-if="report.chart">
+        <figcaption>{{ report.chart.period }} · 单位 {{ report.chart.unit }}</figcaption>
+        <div class="meter" v-for="(point,i) in report.chart.points" :key="i">
+          <span>{{ point.label }}</span><progress :aria-label="point.label" :value="point.value" :max="maximum(report)"></progress>{{ point.value }}
+        </div>
+        <small>来源　{{ report.chart.source }}</small>
+      </figure>
       <h3>交付成果</h3><p>{{ report.result }}</p>
       <div v-for="(line,i) in report.artifact.split('\n')" :key="i" class="artifact">
         <a v-if="safeLink(line)" :href="safeLink(line)" target="_blank" rel="noopener noreferrer">{{ line }} ↗</a>
@@ -40,16 +47,9 @@ function printReport() { window.print() }
         <img :src="'data:image/png;base64,' + preview" alt="执行会话提交的制品截图">
         <figcaption>制品快照 · 由执行会话提供</figcaption>
       </figure>
-      <figure v-if="report.chart">
-        <figcaption>{{ report.chart.period }} · 单位 {{ report.chart.unit }}</figcaption>
-        <div class="meter" v-for="(point,i) in report.chart.points" :key="i">
-          <span>{{ point.label }}</span><progress :value="point.value" :max="maximum(report)"></progress>{{ point.value }}
-        </div>
-        <small>来源　{{ report.chart.source }}</small>
-      </figure>
-      <h3>执行与验证</h3><p>{{ report.work }}</p><p>{{ report.verification }}</p>
+      <h3>执行与验证</h3><p><b>关键步骤</b>　{{ report.work }}</p><p><b>执行方验证</b>　{{ report.verification }}</p>
       <p v-if="report.limits">遗留问题　{{ report.limits }}</p>
       <h3 v-if="report.value || report.followup">后续价值</h3>
-      <p>{{ report.value }}</p><p>{{ report.followup }}</p>
+      <p v-if="report.value">{{ report.value }}</p><p v-if="report.followup"><b>后续建议</b>　{{ report.followup }}</p>
     </div>
 </template>

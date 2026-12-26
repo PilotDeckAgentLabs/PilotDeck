@@ -2,6 +2,10 @@
 
 Welcome to the PilotDeck frontend developer guide! This directory contains everything you need to know about building and maintaining the PilotDeck Web UI.
 
+## Task console
+
+The owner lands on `/tasks`. The project view opens the same queue with a project filter. The `/access` route is for owner sessions only. It issues and revokes Agent credentials, shows recent usage and provides a matching downloadable Skill. Keep raw secrets out of stores, toasts and browser storage. The server enforces all permissions independently of the UI. See [API access](../../server/docs/API_REFERENCE.md).
+
 ## 🚀 Technology Stack
 
 - **Framework**: Vue 3 (Composition API)

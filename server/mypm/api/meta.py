@@ -40,12 +40,14 @@ def api_meta():
                     "priority": PROJECT_PRIORITIES,
                 },
                 "auth": {
-                    "agentTokenRequired": bool(os.environ.get('PM_AGENT_TOKEN', '').strip()),
+                    "agentTokenRequired": True,
                     "adminTokenRequired": bool(os.environ.get('PM_ADMIN_TOKEN', '').strip()),
                     "agentHeader": "X-PM-Agent-Token",
                     "adminHeader": "X-PM-Token",
                 },
                 "capabilities": {
+                    "tasks": True,
+                    "agentTokens": True,
                     "projects": True,
                     "stats": True,
                     "agentRuns": True,

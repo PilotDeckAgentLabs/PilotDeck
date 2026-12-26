@@ -1,4 +1,19 @@
-# PilotDeckSkill Design
+# PilotDeck Skill
+
+Track one verifiable outcome per task. A supervisor selects candidates and records handoffs. Project sessions claim tasks and submit evidence. The human Owner resolves project ambiguity and handles approvals. The supervisor verifies deliveries and publishes versioned reports.
+
+From the repository root run `python pilotdeck-skill/scripts/pilotdeck.py install`. The default destination is `$CODEX_HOME/skills/pilotdeck-skill` or `~/.codex/skills/pilotdeck-skill`. Use `--skills-dir DIR` to select a different parent. Review and back up local changes before `install --upgrade`. Python 3.10+ is sufficient.
+
+Inject the Owner-issued `PILOTDECK_TOKEN` and authorized `PILOTDECK_URL` through the host. Use HTTPS for remote services. Keep credentials out of commands, files and chats. From the installed directory run `python scripts/pilotdeck.py doctor` and `python scripts/pilotdeck.py whoami` to verify the service and identity. The [standalone Skill](../../pilotdeck-skill/SKILL.md) includes a command reference via `--help`.
+
+- Use `scan FILE --count` locally, then review candidates before sending anything.
+- Use `projects`, `tasks`, `create` and `recommend` for authorized supervision. Writes take a UTF-8 JSON object on stdin. `act ID` requires an action and current task version. Bind `assign` to the managed worker’s public `workerTokenId` and send the brief separately via the host.
+- Workers add `--worker --project ID --session THREAD` to `inbox`, `get ID` and `act ID`. Stop at `request` until a human decision. Report the delivery back to the supervisor.
+- Use `approvals` for outstanding requests, `reports` for accepted work and `report ID --revision 1` for a specific report version.
+
+## Optional project status sync
+
+This separate HTTP workflow is for global supervisors only. Task operations do not require a status file.
 
 This skill lets an agent:
 1) update the local status document,
@@ -20,7 +35,7 @@ This skill lets an agent:
 - `project.name`: project display name (required, maps to `projects.name`)
 - `baseUrl`: PilotDeck API base URL (default from `pilotdeck.base_url`)
 - `agentId`: agent identifier (provided by agent runtime)
-- `agentToken`: read from `PM_AGENT_TOKEN` env (or `X-PM-Token`)
+- `agentToken`: inject `PILOTDECK_TOKEN` using the `X-PM-Agent-Token` header
 
 ## Recommended Flow
 
@@ -73,6 +88,6 @@ This skill lets an agent:
 
 ## Failure Policy
 
-- Network errors: retry 1-3 times with backoff 250ms -> 1s.
+- Network errors: check the remote state before retrying a write.
 - 400/404: write an event, mark run failed.
 - 409: conflict flow (fetch latest + merge + retry).

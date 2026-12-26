@@ -24,7 +24,13 @@ const router = createRouter({
       path: '/tasks',
       name: 'tasks',
       component: () => import('../features/tasks/TasksPage.vue'),
-      meta: { requiresAuth: true }
+      meta: { requiresAuth: true, ownerOnly: true }
+    },
+    {
+      path: '/access',
+      name: 'access',
+      component: () => import('../features/access/AccessPage.vue'),
+      meta: { requiresAuth: true, ownerOnly: true }
     },
   ],
 })
@@ -34,7 +40,7 @@ router.beforeEach(async to => {
   if (!auth.user) auth.setUser(await checkAuth())
   if (!auth.user && to.meta.requiresAuth !== false) return '/login'
   if (auth.user && to.name === 'login') return '/'
-  if (to.name === 'tasks' && !auth.isOwner) return '/projects'
+  if (to.meta.ownerOnly && !auth.isOwner) return '/projects'
 })
 
 export default router

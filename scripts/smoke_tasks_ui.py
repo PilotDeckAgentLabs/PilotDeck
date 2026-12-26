@@ -79,6 +79,69 @@ def check_order_compatibility(page, project):
     page.locator(".orders-summary").get_by_text("¥15.5", exact=True).wait_for()
 
 
+def check_agent_access(page, base, project, output):
+    page.get_by_role("link", name="Agent 接入", exact=True).click()
+    page.wait_for_url(base + "/access")
+    page.get_by_text("接入指引", exact=True).wait_for()
+    with page.expect_download() as skill:
+        page.get_by_role("link", name="下载 PilotDeck Skill").click()
+    assert skill.value.suggested_filename == "pilotdeck-skill.zip" and not skill.value.failure()
+    page.get_by_role("button", name="深色", exact=True).click()
+    assert page.locator("html").get_attribute("data-theme") == "dark"
+    page.get_by_role("button", name="浅色", exact=True).click()
+    page.get_by_role("button", name="＋ 创建 Token").click()
+    dialog = page.locator("dialog[open]")
+    dialog.get_by_label("名称").fill("项目执行方")
+    dialog.get_by_label("角色").select_option("worker")
+    dialog.get_by_label("项目范围").select_option(project)
+    dialog.get_by_label("有效期").select_option("7")
+    dialog.get_by_role("button", name="确认创建").click()
+    # Only a temporary test credential. Never write it to screenshots or storage.
+    secret = dialog.locator(".secret").inner_text()
+    dialog.get_by_role("button", name="已保存，关闭").click()
+    page.locator(".secret").wait_for(state="detached")
+    page.reload()
+    token = page.locator(".credentials article").filter(has_text="项目执行方")
+    token.wait_for()
+    assert secret and secret not in page.content()
+    assert not page.evaluate("s => [localStorage, sessionStorage].some(x => JSON.stringify(x).includes(s))", secret)
+    headers = {"X-PM-Agent-Token": secret}
+    identity = page.request.get(base + "/api/agent/me", headers=headers).json()["data"]
+    assert identity["role"] == "worker" and identity["projectId"] == project
+    token.get_by_role("button", name="使用记录").click()
+    dialog.get_by_text("GET /api/agent/me", exact=True).wait_for()
+    dialog.get_by_role("button", name="关闭").click()
+    for width in (390, 768, 1366):
+        page.set_viewport_size(dict(width=width, height=940))
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    page.get_by_role("button", name="刷新").click()
+    token.get_by_text("有效", exact=True).wait_for()
+    if output:
+        page.set_viewport_size(dict(width=1440, height=900))
+        page.mouse.move(1, 1)
+        page.screenshot(path=output / "pilotdeck-access.png", animations="disabled")
+    page.get_by_role("link", name="任务中心", exact=True).click()
+    page.locator(".task-row").filter(has_text="更新每周通讯").click()
+    page.get_by_role("button", name="登记委派", exact=True).click()
+    form = page.locator("article form")
+    form.get_by_label("执行 Agent").fill("编辑")
+    thread = "00000000-0000-4000-8000-000000000001"
+    form.get_by_label("执行会话 ID").fill(thread)
+    form.get_by_label("Codex 项目 ID").fill("example-project")
+    form.get_by_label("绑定执行方 Token").select_option(identity["id"])
+    form.get_by_role("button", name="确认登记委派").click()
+    page.locator("article .assigned").wait_for()
+    assert identity["id"] in page.locator("article").inner_text()
+    link = page.get_by_role("link", name="在 Codex 中打开执行会话")
+    assert link.get_attribute("href") == "codex://threads/" + thread
+    page.get_by_role("link", name="Agent 接入", exact=True).click()
+    token.get_by_role("button", name="吊销").click()
+    dialog.get_by_role("button", name="确认吊销").click()
+    token.get_by_text("已吊销", exact=True).wait_for()
+    assert page.request.get(base + "/api/agent/me", headers=headers).status == 401
+    page.get_by_role("link", name="任务中心", exact=True).click()
+
+
 def inspect(page, base, project, output):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -100,6 +163,9 @@ def inspect(page, base, project, output):
     page.mouse.move(1, 1)
     if output:
         page.locator(".toast.show").wait_for(state="hidden")
+    if output:
+        page.set_viewport_size(dict(width=1440, height=900))
+        page.screenshot(path=output / "pilotdeck-tasks.png", animations="disabled")
     for width in (1366, 390, 768):
         page.set_viewport_size(dict(width=width, height=940))
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
@@ -138,8 +204,13 @@ def inspect(page, base, project, output):
     page.mouse.move(1, 1)
     page.locator(".toast.show").wait_for(state="hidden")
     if output:
-        page.screenshot(path=output / "pilotdeck-report.png", full_page=True, animations="disabled")
+        page.set_viewport_size(dict(width=1440, height=900))
+        page.screenshot(path=output / "pilotdeck-report.png", animations="disabled")
+        page.screenshot(path=output / "pilotdeck-report-full.png", full_page=True, animations="disabled")
         page.pdf(path=output / "pilotdeck-report.pdf", format="A4")
+    page.emulate_media(media="print")
+    assert page.locator("article .print-only").is_visible()
+    page.emulate_media(media="screen")
     page.set_viewport_size(dict(width=390, height=920))
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     page.locator(".controls .primary").click()
@@ -153,6 +224,7 @@ def inspect(page, base, project, output):
     page.locator("article form select").select_option(project)
     page.locator("article form .primary").click()
     page.locator("article .todo").wait_for()
+    check_agent_access(page, base, project, output)
     page.get_by_role("button", name="退出", exact=True).click()
     page.wait_for_url(base + "/login")
     assert not errors, errors
@@ -163,6 +235,7 @@ def run():
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     with TemporaryDirectory() as temp, patch.dict(os.environ, PM_AGENT_TOKEN="demo-lead",
                                                  PM_TASK_WORKER_TOKEN="demo-worker"):
+        os.environ.pop("PILOTDECK_TOKEN", None)
         cfg = Config()
         cfg.DB_FILE = str(Path(temp) / "demo.db")
         app = create_app(cfg)
@@ -195,8 +268,9 @@ def run():
                         session.update(user_id="member", username="Member", role="user")
                     assert member.get("/api/tasks/board").status_code == 401
                     page.context.add_cookies([dict(name=name, value=member.get_cookie(name).value, url=base)])
-                page.goto(base)
+                page.goto(base + "/access")
                 page.wait_for_url(base + "/projects")
+                assert not page.get_by_role("link", name="Agent 接入").count()
                 page.locator(f'[data-project-id="{project}"]').first.click()
                 page.get_by_text("Agent 时间线", exact=True).wait_for()
                 assert not page.get_by_text("任务中心", exact=True).count()

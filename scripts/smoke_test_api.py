@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -24,8 +25,12 @@ class SmokeTestAPI(unittest.TestCase):
 
         cfg = Config()
         cfg.DB_FILE = db_file
+        env = patch.dict(os.environ, PM_AGENT_TOKEN="smoke-supervisor", PM_TASK_WORKER_TOKEN="")
+        env.start()
+        self.addCleanup(env.stop)
         self.app = create_app(cfg)
         self.client = self.app.test_client()
+        self.client.environ_base["HTTP_X_PM_AGENT_TOKEN"] = "smoke-supervisor"
 
     def tearDown(self):
         self._tmp.cleanup()

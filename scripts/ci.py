@@ -34,6 +34,7 @@ def revision():
         raise SystemExit("Jenkins checkout no longer matches HEAD")
     inputs = (
         "frontend",
+        "pilotdeck-skill",
         "scripts",
         "Jenkinsfile",
         "server/main.py",
@@ -99,6 +100,9 @@ def test():
         "scripts/test_ci.py",
         "scripts/smoke_test_api.py",
         "scripts/test_tasks.py",
+        "scripts/test_access.py",
+        "scripts/test_skill.py",
+        "pilotdeck-skill/scripts",
         "scripts/smoke_tasks_ui.py",
     )
     run(
@@ -125,6 +129,8 @@ def test():
             "unittest",
             "-v",
             "scripts.test_tasks",
+            "scripts.test_access",
+            "scripts.test_skill",
             "scripts.smoke_test_api",
             "scripts.test_ci",
             env=env,
@@ -169,6 +175,7 @@ def build():
             "scripts/sqlite_backup.py",
             suffix=".py",
         )
+        copy_tracked(release, "pilotdeck-skill", suffix=(".md", ".py"))
         copy_tracked(release, "requirements.txt", "LICENSE")
         shutil.copytree(frontend / "dist", release / "frontend/dist", symlinks=True)
         (release / "REVISION").write_text(commit + "\n", encoding="ascii")

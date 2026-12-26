@@ -2,7 +2,7 @@
 
 本文档面向自动化/Agent 客户端。
 
-Base URL：`http://<host>:<port>/api`
+Base URL：`https://<host>/api`
 
 ## 响应包裹（Envelope）
 
@@ -29,14 +29,19 @@ Base URL：`http://<host>:<port>/api`
 - 失败时 `data` 可能为空，也可能携带结构化错误信息。
 - 部分接口还会返回 `message`。
 
-## 鉴权（可选）
+## Agent 鉴权与任务
 
-PilotDeck 是 local-first。
+Agent 请求必须带 `X-PM-Agent-Token`。登录控制台后由 Owner 为每个 Agent 创建独立凭据。客户端通过 `PILOTDECK_TOKEN` 注入。旧服务端环境凭据 `PM_AGENT_TOKEN` 和 `PM_TASK_WORKER_TOKEN` 仅用于兼容。不配置令牌不再开放匿名 Agent 接口。运维凭据 `PM_ADMIN_TOKEN` 单独管理。
 
-- 如果环境变量未设置 `PM_AGENT_TOKEN`：Agent 接口默认开放
-- 如果设置了 `PM_AGENT_TOKEN`：请求头必须带 `X-PM-Agent-Token: <token>`（或 `X-PM-Token`）
+- `GET /agent/me` 返回公开的 `id`、`name`、`role`、`projectId` 和 `expiresAt`。项目范围主管可读写本项目及其任务，旧版运行、事件、动作与用量 API 限全局主管。执行方只使用身份与任务接口。
+- `GET /tasks` 按 `projectId`、`sessionId` 和 `state` 过滤。`POST /tasks` 创建任务。`GET /tasks/<id>` 查询完整历史。`POST /tasks/<id>/actions` 提交 `action` 和最新 `version`。执行方须提供项目及会话标识，主管优先在委派时提供 `workerTokenId` 绑定指定执行方。人工审批仅在 Owner 会话中处理。
+- 参阅 [Skill](PILOTDECK_SKILL.zh-CN.md) 的任务示例。下文旧版项目同步示例使用 Bash 及本地实例，远程使用已授权的 HTTPS 地址。先在受信任终端由宿主注入环境凭据，关闭 shell 跟踪并定义以下函数。
 
-管理/运维接口单独隔离，需要 `PM_ADMIN_TOKEN`，请求头：`X-PM-Token`。
+```bash
+pilotdeck_curl() {
+  printf 'X-PM-Agent-Token: %s\n' "${PILOTDECK_TOKEN:?Missing PILOTDECK_TOKEN}" | curl --header @- "$@"
+}
+```
 
 ## HTTP 方法语义（速查）
 
@@ -114,7 +119,7 @@ PilotDeck 是 local-first。
 返回服务能力集与枚举。
 
 ```bash
-curl -s http://localhost:8689/api/meta
+pilotdeck_curl -s http://localhost:8689/api/meta
 ```
 
 ## 项目（Projects）
@@ -127,13 +132,13 @@ Query 参数（可选）：
 - `category`
 
 ```bash
-curl -s 'http://localhost:8689/api/projects?status=in-progress&priority=high'
+pilotdeck_curl -s 'http://localhost:8689/api/projects?status=in-progress&priority=high'
 ```
 
 ### GET `/projects/<projectId>`
 
 ```bash
-curl -s http://localhost:8689/api/projects/proj-aaa
+pilotdeck_curl -s http://localhost:8689/api/projects/proj-aaa
 ```
 
 ### POST `/projects`
@@ -160,7 +165,7 @@ curl -s http://localhost:8689/api/projects/proj-aaa
 示例：更新状态与进度
 
 ```bash
-curl -s -X PATCH http://localhost:8689/api/projects/proj-aaa \
+pilotdeck_curl -s -X PATCH http://localhost:8689/api/projects/proj-aaa \
   -H 'Content-Type: application/json' \
   -d '{
     "ifUpdatedAt": "2026-01-30T12:34:56.000000",
@@ -172,7 +177,7 @@ curl -s -X PATCH http://localhost:8689/api/projects/proj-aaa \
 示例：添加标签（tags 以完整数组形式存储）
 
 ```bash
-curl -s -X PATCH http://localhost:8689/api/projects/proj-aaa \
+pilotdeck_curl -s -X PATCH http://localhost:8689/api/projects/proj-aaa \
   -H 'Content-Type: application/json' \
   -d '{
     "ifUpdatedAt": "2026-01-30T12:34:56.000000",
@@ -455,7 +460,7 @@ Event 结构（读取时可预期）：
 - HTTP 200 + `message: "event exists"`：同 `id` 的 event 已存在
 
 ```bash
-curl -s -X POST http://localhost:8689/api/agent/events \
+pilotdeck_curl -s -X POST http://localhost:8689/api/agent/events \
   -H 'Content-Type: application/json' \
   -d '{
     "id": "evt-unique-001",
@@ -488,7 +493,7 @@ Query 参数（可选）：
 - 返回按时间升序排列。
 
 ```bash
-curl -s 'http://localhost:8689/api/agent/events?projectId=proj-aaa&limit=50'
+pilotdeck_curl -s 'http://localhost:8689/api/agent/events?projectId=proj-aaa&limit=50'
 ```
 
 ## Agent Runs（会话/执行单元）
@@ -544,7 +549,7 @@ Run 结构（读取时可预期）：
 - HTTP 200 + `message: "run exists"`：同 `id` 的 run 已存在
 
 ```bash
-curl -s -X POST http://localhost:8689/api/agent/runs \
+pilotdeck_curl -s -X POST http://localhost:8689/api/agent/runs \
   -H 'Content-Type: application/json' \
   -d '{
     "projectId": "proj-aaa",
@@ -635,7 +640,7 @@ action item 字段：
 示例：
 
 ```bash
-curl -s -X POST http://localhost:8689/api/agent/actions \
+pilotdeck_curl -s -X POST http://localhost:8689/api/agent/actions \
   -H 'Content-Type: application/json' \
   -d '{
     "agentId": "opencode/sisyphus",
@@ -703,22 +708,22 @@ curl -s -X POST http://localhost:8689/api/agent/actions \
 
 ```bash
 # 1) 获取能力与枚举
-curl -s http://localhost:8689/api/meta
+pilotdeck_curl -s http://localhost:8689/api/meta
 
 # 2) 选择项目
 proj='proj-aaa'
-cur=$(curl -s http://localhost:8689/api/projects/$proj)
+cur=$(pilotdeck_curl -s http://localhost:8689/api/projects/$proj)
 
 # 3) 创建 run
-run=$(curl -s -X POST http://localhost:8689/api/agent/runs -H 'Content-Type: application/json' -d '{"projectId":"proj-aaa","agentId":"my-agent","title":"Work"}')
+run=$(pilotdeck_curl -s -X POST http://localhost:8689/api/agent/runs -H 'Content-Type: application/json' -d '{"projectId":"proj-aaa","agentId":"my-agent","title":"Work"}')
 
 # 4) 基于乐观并发更新项目（用你实际拉取到的 updatedAt 替换 <updatedAt>）
-curl -s -X PATCH http://localhost:8689/api/projects/$proj \
+pilotdeck_curl -s -X PATCH http://localhost:8689/api/projects/$proj \
   -H 'Content-Type: application/json' \
   -d '{"ifUpdatedAt":"<updatedAt>","progress":30,"status":"in-progress"}'
 
 # 5) 写入审计 event
-curl -s -X POST http://localhost:8689/api/agent/events \
+pilotdeck_curl -s -X POST http://localhost:8689/api/agent/events \
   -H 'Content-Type: application/json' \
   -d '{"type":"note","projectId":"proj-aaa","message":"Updated progress to 30%"}'
 ```

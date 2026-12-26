@@ -383,3 +383,34 @@ def _v6_task_projections(conn: sqlite3.Connection) -> None:
             OR sum(e.version IS NOT json_extract(e.payload_json, '$.version')) > 0
         LIMIT 1""").fetchone():
         raise RuntimeError("Task version does not match its event history")
+
+
+@migration
+def _v7_agent_access(conn: sqlite3.Connection) -> None:
+    """Keep audit identities even after a project is removed."""
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    if get_user_version(conn) >= 7:
+        return
+    conn.execute("""
+        CREATE TABLE agent_tokens (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL,
+            digest TEXT UNIQUE NOT NULL,
+            role TEXT NOT NULL CHECK(role IN ('supervisor','worker')),
+            project_id TEXT, created_at TEXT NOT NULL, expires_at TEXT,
+            revoked_at TEXT, last_used_at TEXT
+        )""")
+    conn.execute("""
+        CREATE TABLE agent_token_audit (
+            id INTEGER PRIMARY KEY,
+            token_id TEXT NOT NULL REFERENCES agent_tokens(id),
+            at TEXT NOT NULL, method TEXT NOT NULL, path TEXT NOT NULL,
+            status INTEGER NOT NULL, action TEXT NOT NULL
+        )""")
+    conn.execute("CREATE INDEX token_history ON agent_token_audit(token_id,id DESC)")
+    # Never turn a scoped token into a global one, even if the id is later reused.
+    conn.execute("""
+        CREATE TRIGGER revoke_project_tokens AFTER DELETE ON projects BEGIN
+            UPDATE agent_tokens SET revoked_at=strftime('%Y-%m-%dT%H:%M:%f+00:00','now')
+            WHERE project_id=OLD.id AND revoked_at IS NULL;
+        END""")

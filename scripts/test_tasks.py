@@ -256,7 +256,7 @@ class TaskTests(unittest.TestCase):
         self.cfg.DB_FILE = path
         app = create_app(self.cfg)
         with closing(connect(path)) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 6)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], len(MIGRATIONS))
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
             self.assertEqual([r[0] for r in db.execute("SELECT decision FROM task_approvals ORDER BY requested_at")], ["approve", None])

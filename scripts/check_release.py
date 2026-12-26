@@ -23,6 +23,12 @@ def check_release(release: Path, snapshot: Path | None = None):
             raise SystemExit("Metadata probe failed")
         if b'<div id="app">' not in client.get("/tasks").data:
             raise SystemExit("Missing task SPA entry")
+        if client.get("/api/projects").status_code != 401:
+            raise SystemExit("Anonymous project access must be denied")
+        with client.session_transaction() as owner:
+            owner.update(user_id="release-check", role="admin")
+        if client.get("/api/access/skill.zip").status_code != 200:
+            raise SystemExit("Missing packaged Skill")
         print("Release smoke test passed")
 
 

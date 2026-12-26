@@ -1,5 +1,7 @@
 # PilotDeck Skill 与 status.yaml 优化建议（通用版）
 
+> 本文保留旧版状态同步问题和设计建议。现行 Agent API 要求鉴权，不再支持匿名同步。请按[当前接入说明](PILOTDECK_SKILL.zh-CN.md)配置独立 Token，不要将凭据写进 YAML。
+
 本文档基于实际使用体验总结，面向 PilotDeck 能力本身，不依赖任何具体项目。
 
 ---

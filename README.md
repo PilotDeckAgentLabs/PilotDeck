@@ -1,4 +1,4 @@
-# PilotDeck — Lightweight Self-Hosted ProjectOps × AgentOps Console
+# PilotDeck · An Agent task console for work from backlog to delivery
 
 English | [简体中文](README.zh-CN.md)
 
@@ -6,7 +6,7 @@ English | [简体中文](README.zh-CN.md)
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/img/icon-white.png" />
     <source media="(prefers-color-scheme: light)" srcset="docs/img/icon-black.png" />
-    <img src="docs/img/icon-black.png" alt="PilotDeck — Self-Hosted ProjectOps and AgentOps Console" width="110" />
+    <img src="docs/img/icon-black.png" alt="PilotDeck · An Agent task console for work from backlog to delivery" width="110" />
   </picture>
 </p>
 
@@ -20,87 +20,37 @@ English | [简体中文](README.zh-CN.md)
   <a href="https://github.com/PilotDeckAgentLabs/PilotDeck/stargazers"><img src="https://img.shields.io/github/stars/PilotDeckAgentLabs/PilotDeck?style=social" alt="GitHub Stars" /></a>
 </p>
 
-**PilotDeck** is a lightweight, self-hosted **ProjectOps × AgentOps web console** (`Flask + Vue 3 + single-file SQLite`) built for individual developers and engineering teams running multiple AI coding agents alongside real software projects.
+**PilotDeck** turns a Markdown backlog into work you can review. Use it to coordinate creative projects, outreach and research. A supervisor recommends one task at a time, a project session executes it and the human owner resolves decisions and login requests.
 
-It combines **multi-project progress tracking**, **idempotent Agent Action APIs**, **append-only audit timelines** (*who changed what, when, why, and during which run*), and **LLM token/cost observability** in one zero-telemetry, single-database operating layer.
+The task center shows who has picked up each assignment, where it stalled and what was delivered. Review artifacts, charts and evidence before starting a follow-up. Model usage and cost remain optional project statistics.
 
 > **Explore without deploying:** Open the **[Interactive Console Showcase (`pilotdeckagentlabs.github.io/PilotDeck`)](https://pilotdeckagentlabs.github.io/PilotDeck/)**, or give [PilotDeck a ⭐ Star](https://github.com/PilotDeckAgentLabs/PilotDeck) to bookmark it for your self-hosted AgentOps stack.
 
----
+![Task queue, recommendation and owner requests with sample data](docs/img/pilotdeck-tasks.png)
 
-## Live Console Preview
+[Delivery report](docs/img/pilotdeck-report.png) · [Agent access](docs/img/pilotdeck-access.png) · [Project board](docs/img/pilotdeck-projects-overview.png)
 
-### 1. Multi-Project Progress & Priority Board (`Card` & `Inline Table` Views)
+## Connect an Agent
 
-![PilotDeck Projects Overview showing active AI engineering projects, statuses, priorities, progress bars, and tags](docs/img/pilotdeck-projects-overview.png)
+1. Start the self-hosted service below and protect the owner account and network boundary. Sign in and open **Agent 接入** at `/access`. Issue separate credentials for supervisors and workers. Choose a project scope and expiration. Copy the secret once.
+2. Download the matching Skill from that page and extract it. Run the installer from the directory containing `pilotdeck-skill/` or the repository root.
+3. Inject `PILOTDECK_URL` (HTTPS for remote access) and `PILOTDECK_TOKEN` into the Agent process. After verification, supervisors can run `recommend`, `approvals` and `reports`. Workers use `inbox --worker --project ID --session THREAD`.
 
-### 2. Append-Only Agent Audit Timeline (`Runs -> Actions -> Structured State Diffs`)
+```sh
+python pilotdeck-skill/scripts/pilotdeck.py install
+python pilotdeck-skill/scripts/pilotdeck.py doctor
+python pilotdeck-skill/scripts/pilotdeck.py whoami
+```
 
-![PilotDeck Agent Audit Timeline inspecting append-only agent runs, semantic actions, and before/after project state diffs](docs/img/pilotdeck-audit-timeline.png)
+[Install and verify](docs/agent/PILOTDECK_SKILL.md) · [API and access rules](server/docs/API_REFERENCE.md)
 
-### 3. Project Portfolio & Token / Cost Observability (`/api/stats` & `/api/stats/tokens`)
-
-![PilotDeck Statistics and Cost Summary showing portfolio status breakdown, priorities, and aggregated token cost metrics](docs/img/pilotdeck-token-cost-stats.png)
-
----
-
-## Why PilotDeck? (Where Existing Tools Fall Short)
-
-When you run several AI coding agents (`OpenCode`, `Claude Code`, `Codex`, custom scripts) across 5–20 active repositories, project state quickly fragments:
-
-| Tool Category | What It Tracks Well | What Breaks in Multi-Agent Project Work | How PilotDeck Bridges the Gap |
-| --- | --- | --- | --- |
-| **LLM Tracing Platforms** (`LangSmith`, `Langfuse`, `Phoenix`) | Low-level prompt/response spans, latency, and raw model calls | Too granular to answer *"Which milestone moved today, what did the agent decide, and is the project blocked?"* | Groups work into **Projects → Agent Runs → Semantic Actions**, pairing project milestones with per-project/model token costs |
-| **Human Task Boards** (`Linear`, `Jira`, `Notion`) | Manual human tickets and sprint boards | No optimistic concurrency guard for parallel agents, no idempotent action/audit envelope, and zero native LLM token accounting | Built-in **`updatedAt + ifUpdatedAt` (`HTTP 409` conflict safety)**, idempotent `POST /api/agent/actions`, and `/api/agent/usage` ingest |
-| **Heavy Enterprise Stacks** | Multi-service Postgres + Redis + ClickHouse clusters | Overkill operational burden for solo builders or small internal teams | **Single-file SQLite (`data/pm.db`)**—zero external database daemons, one-click snapshot backup/restore, `<100MB` RAM footprint |
-
----
+A global supervisor can manage unrouted work. A scoped supervisor can only access its project and tasks. Bind assignments to a worker ID so the server checks the credential along with project and session. Existing shared credentials remain supported. Unconfigured Agent credentials no longer permit anonymous project or Agent access.
 
 ## Tasks
 
 For administrators the console opens at `/tasks`. Browse `/projects` to open the same queue scoped to one project. The cross-project queue tracks ownership, handoffs, approval requests, milestones, delivery review and versioned reports. The [PilotDeck Skill](pilotdeck-skill/SKILL.md) scans Markdown checklists locally. Dispatch and execution remain with the host and project sessions.
 
-Back up the database before upgrading to [schema v6](server/docs/DATABASE.md). SQLite 3.31+ with JSON functions is required. Task endpoints require an admin session or a configured supervisor token (`PM_AGENT_TOKEN`). Optionally set a different `PM_TASK_WORKER_TOKEN` for trusted workers. Only the signed-in owner resolves ambiguous projects and approval requests.
-
----
-
-## Core Capabilities
-
-- **ProjectOps State Engine**: Track `planning | in-progress | paused | completed | cancelled` states, priorities, `0–100%` progress, custom JSON metadata, and project cost/revenue in card or inline-editable table views (light & dark themes).
-- **Semantic Agent Action API**: Unified write path (`POST /api/agent/actions`) that mutates project state (`set_status`, `bump_progress`, `append_note`, `add_tag`) **and** atomically writes an idempotent, before/after audit event.
-- **Optimistic Concurrency Control**: Multi-agent safe writes via `ifUpdatedAt` exact version checks—preventing concurrent agents from silently overwriting each other's updates.
-- **Append-Only Audit Timeline**: Immutable SQLite event log linking `projectId`, `runId`, `agentId`, and structured JSON diffs for handoff and post-incident review.
-- **Token & Cost Observability**: Ingest single or batched usage records (`POST /api/agent/usage`) from [`opencode-pilotdeck`](https://github.com/PilotDeckAgentLabs/opencode-pilotdeck) or any agent hook, aggregated by day, project, agent, workspace, and model (`GET /api/stats/tokens`).
-- **Zero-Friction Operations**: Built-in Web Ops drawer for consistent SQLite snapshot download/restore and optional Linux `systemd` daily backup timers.
-
----
-
-## 10-Line Agent Integration Preview
-
-Any AI agent, webhook, or bundled [`pilotdeck-skill`](docs/agent/PILOTDECK_SKILL.md) can report progress, audit notes, and token spend over plain HTTP JSON:
-
-```bash
-# 1. Atomically advance project progress + record an idempotent append-only audit event
-curl -s -X POST http://localhost:8689/api/agent/actions \
-  -H "Content-Type: application/json" \
-  -d '{
-    "agentId": "opencode/coding-leader",
-    "runId": "run-20261209-01",
-    "actions": [
-      { "id": "act-001", "projectId": "proj-crewbee", "type": "bump_progress", "params": { "delta": 15 } },
-      { "id": "act-002", "projectId": "proj-crewbee", "type": "append_note", "params": { "note": "Passed 375 schema checks & independent review", "alsoWriteToProjectNotes": true } }
-    ]
-  }'
-
-# 2. Report session token & cost usage (idempotent by record id)
-curl -s -X POST http://localhost:8689/api/agent/usage \
-  -H "Content-Type: application/json" \
-  -d '{"id":"usage-ses-01","projectId":"proj-crewbee","runId":"run-20261209-01","agentId":"opencode/coding-leader","model":"anthropic/claude-sonnet-4-5","promptTokens":18400,"completionTokens":3200,"totalTokens":21600,"cost":0.11}'
-```
-
-Full schema and lifecycle guide: **[Agent API Manual (`docs/agent/AGENT_API.md`)](docs/agent/AGENT_API.md)**.
-
----
+Back up the database before upgrading to [schema v7](server/docs/DATABASE.md). SQLite 3.31+ with JSON functions is required. Only the signed-in owner resolves ambiguous projects and approval requests. Set `PM_WEB_ORIGIN` to the public origin behind a reverse proxy. Reissue managed tokens after a console restore.
 
 ## Quick Start
 
@@ -114,7 +64,7 @@ docker compose up --build -d
 
 Open **[http://localhost:8689/](http://localhost:8689/)** (default local login: `admin` / `admin` — change or gate behind reverse-proxy/tokens in production; see [Authentication Guide](server/docs/AUTHENTICATION.md)). SQLite data persists automatically in `./data/pm.db`.
 
-### Option 2: Run Directly from Source (Python 3.10+ & Node.js 22+)
+### Option 2: Run Directly from Source (Python 3.10+ & Node.js 22.x)
 
 ```bash
 # 1. Install lightweight Flask backend dependencies
@@ -139,8 +89,8 @@ On Windows, you can also use `.\start_server.ps1` or `start_server.bat`.
 | `PM_PORT` | `8689` | HTTP port serving both Vue 3 Web UI and `/api` |
 | `PM_DEBUG` | `0` | Flask debug mode (`0` in production) |
 | `PM_DB_FILE` | `data/pm.db` | Single-file SQLite database path |
-| `PM_AGENT_TOKEN` | *(unset / open locally)* | When set, requires `X-PM-Agent-Token` on `/api/agent/*` endpoints |
-| `PM_ADMIN_TOKEN` | *(unset)* | Required token (`X-PM-Token`) for `/api/ops/*` backup, restore, and deploy routes |
+| `PM_AGENT_TOKEN` | *(unset)* | Legacy global supervisor. Use a distinct `PM_TASK_WORKER_TOKEN` for legacy workers. |
+| `PM_ADMIN_TOKEN` | *(unset)* | Required token (`X-PM-Token`) for `/api/admin/*` backup, restore, and deploy routes |
 
 ### Linux Bare-Metal Deployment & Automated SQLite Snapshots
 

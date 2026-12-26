@@ -90,7 +90,7 @@ BOARD_COLUMNS = """
 
 
 def find(
-    db: Connection, query: TaskQuery, *, worker=False, compact=False
+    db: Connection, query: TaskQuery, *, worker=False, compact=False, worker_id=None
 ) -> list[dict]:
     columns = BOARD_COLUMNS if compact else "payload_json"
     sql = f"SELECT {columns} FROM tasks WHERE 1=1"
@@ -104,14 +104,19 @@ def find(
             sql += f" AND {column}=?"
             params.append(value)
     if worker:
+        sql += " AND coalesce(json_extract(payload_json, '$.workerTokenId'),'') IN ('', ?)"
+        params.append(worker_id)
         sql += " AND state IN ('assigned','running','waiting')"
     sql += """ ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1
                 WHEN 'medium' THEN 2 ELSE 3 END, created_at, rowid"""
     return [dict(r) if compact else json.loads(r[0]) for r in db.execute(sql, params)]
 
 
-def project_options(db: Connection) -> list[dict]:
+def project_options(db: Connection, scope: str | None = None) -> list[dict]:
     return [
         dict(row)
-        for row in db.execute("SELECT id,name FROM projects ORDER BY sort_order,id")
+        for row in db.execute(
+            "SELECT id,name FROM projects WHERE ? IS NULL OR id=? ORDER BY sort_order,id",
+            (scope, scope),
+        )
     ]

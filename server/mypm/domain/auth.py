@@ -7,7 +7,9 @@ import secrets
 from typing import Tuple, Optional, Any
 from functools import wraps
 
-from flask import request, jsonify, session
+from flask import request, jsonify, session, g, current_app
+
+from ..storage.agent_tokens import TOKEN_PREFIX, AgentIdentity, identify
 
 
 def require_admin() -> Tuple[bool, Optional[Any]]:
@@ -25,38 +27,58 @@ def require_admin() -> Tuple[bool, Optional[Any]]:
         }), 503)
 
     got = request.headers.get('X-PM-Token', '').strip()
-    if not got or not hmac.compare_digest(got, token):
+    if not got or not hmac.compare_digest(got.encode(), token.encode()):
         return False, (jsonify({
             "success": False,
             "error": "Unauthorized"
         }), 401)
     return True, None
+
+
+def supplied_token() -> str:
+    return (request.headers.get("X-PM-Agent-Token") or request.headers.get("X-PM-Token", "")).strip()
+
+
+def authenticate_agent():
+    """Resolve the presented identity, without granting any particular endpoint."""
+    if "agent" in g:
+        return None
+    supplied = supplied_token()
+    if supplied:
+        # A managed credential must never fall back to legacy permissions after revocation.
+        if supplied.startswith(TOKEN_PREFIX) and len(supplied) == len(TOKEN_PREFIX) + 43:
+            identity = identify(current_app.config["DB_FILE"], supplied)
+            if identity:
+                g.agent = identity
+                g.audit_token_id = identity.id
+                return None
+        else:
+            supervisor = os.getenv("PM_AGENT_TOKEN", "").strip()
+            worker = os.getenv("PM_TASK_WORKER_TOKEN", "").strip()
+            if worker and supervisor == worker:
+                return jsonify(success=False, error="主管与执行方需分别配置不同凭据"), 503
+            if supervisor and hmac.compare_digest(supervisor.encode(), supplied.encode()):
+                g.agent = AgentIdentity("env-supervisor", "PM_AGENT_TOKEN", "supervisor")
+                return None
+            if worker and hmac.compare_digest(worker.encode(), supplied.encode()):
+                g.agent = AgentIdentity("env-worker", "PM_TASK_WORKER_TOKEN", "worker")
+                return None
+    return jsonify(success=False, error="请提供有效的 Agent Token"), 401
 
 
 def require_agent() -> Tuple[bool, Optional[Any]]:
-    """Optional auth for agent-facing APIs.
-
-    If PM_AGENT_TOKEN is not set, the agent APIs are open (local-first default).
-    If PM_AGENT_TOKEN is set, callers must send X-PM-Agent-Token.
-    
-    Returns:
-        (True, None) if authorized or no auth required
-        (False, (response, status_code)) if unauthorized
-    """
-    token = os.environ.get('PM_AGENT_TOKEN', '').strip()
-    if not token:
-        return True, None
-
-    got = request.headers.get('X-PM-Agent-Token', '').strip()
-    # Allow reuse of the admin header name for convenience when self-hosting.
-    if not got:
-        got = request.headers.get('X-PM-Token', '').strip()
-    if not got or not hmac.compare_digest(got, token):
-        return False, (jsonify({
-            "success": False,
-            "error": "Unauthorized"
-        }), 401)
-    return True, None
+    """Legacy APIs require a supervisor. Scope-safe project operations are allowlisted."""
+    error = authenticate_agent()
+    if error:
+        return False, error
+    agent: AgentIdentity = g.agent
+    if agent.role == "supervisor":
+        if agent.project_id is None or request.endpoint == "projects.list_projects":
+            return True, None
+        if request.endpoint in {"projects.get_project", "projects.update_project", "projects.patch_project"}:
+            if (request.view_args or {}).get("project_id") == agent.project_id:
+                return True, None
+    return False, (jsonify(success=False, error="超出 Agent 授权范围"), 403)
 
 
 def require_login(f):
@@ -84,20 +106,12 @@ def require_login_or_agent(f):
     """
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        # Check session first (Web UI)
-        if 'user_id' in session:
+        if "user_id" in session and not supplied_token():
             return f(*args, **kwargs)
-        
-        # Check agent token (Agent API)
         ok, err = require_agent()
-        if ok:
-            return f(*args, **kwargs)
-        
-        # Both authentication methods failed
-        return jsonify({
-            'success': False,
-            'error': '未登录'
-        }), 401
+        if not ok:
+            return err
+        return f(*args, **kwargs)
     return decorated_function
 
 

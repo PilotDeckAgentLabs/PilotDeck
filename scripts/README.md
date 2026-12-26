@@ -22,7 +22,7 @@ tar -xOf .ci/artifacts/pilotdeck.tar.gz REVISION
 
 `all` 顺序执行前三个阶段，绝不连接部署主机。单独执行 `test` 或 `build` 前先执行 `prepare`。前端安装和构建使用临时副本，不改开发目录的 `node_modules` 或 `dist`。浏览器验收沿用 [独立脚本](smoke_tasks_ui.py)，需先在开发目录构建前端并安装 Playwright 和 Edge。
 
-`.ci/artifacts/pilotdeck.tar.gz` 包含 Git 已跟踪的服务端 Python 源码、`requirements.txt`、`LICENSE`、SQLite 备份脚本、前端构建产物及 `REVISION`。`.ci/artifacts/pilotdeck.tar.gz.sha256` 用于传输校验。不要将敏感信息放入前端静态资源。运行数据库、`.env`、`.pilotdeck` 和依赖目录均不在打包清单中。新源文件须先纳入 Git 才能参与打包。本地未提交构建带 `-dirty` 标记，发布脚本会拒绝。Jenkins 遇到有改动的构建输入直接失败。
+`.ci/artifacts/pilotdeck.tar.gz` 包含 Git 已跟踪的服务端 Python 源码、`requirements.txt`、`LICENSE`、SQLite 备份脚本、配套的 `pilotdeck-skill/` 文档和 Python 客户端、前端构建产物及 `REVISION`。`.ci/artifacts/pilotdeck.tar.gz.sha256` 用于传输校验。不要将敏感信息放入前端静态资源。运行数据库、`.env`、`.pilotdeck` 和依赖目录均不在打包清单中。新源文件须先纳入 Git 才能参与打包。本地未提交构建带 `-dirty` 标记，发布脚本会拒绝。Jenkins 遇到有改动的构建输入直接失败。
 
 ## Jenkins 接入
 

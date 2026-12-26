@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Agent profiles/capabilities and token usage APIs."""
 
-from ..domain.auth import require_agent
+from ..domain.auth import require_agent, require_login_or_agent
 from flask import Blueprint, jsonify, request, current_app
 
 
@@ -27,6 +27,7 @@ def _to_bool(v):
 
 def register_directory(path: str, store_key: str, label: str):
     """Expose the same CRUD contract for both types of agent metadata."""
+    @require_login_or_agent
     def collection():
         store = _stores()[store_key]
         if request.method in {"GET", "HEAD"}:
@@ -38,6 +39,7 @@ def register_directory(path: str, store_key: str, label: str):
         item = store.create(request.get_json(silent=True) or {})
         return jsonify(success=True, data=item), 201
 
+    @require_login_or_agent
     def resource(key):
         store = _stores()[store_key]
         if request.method in {"GET", "HEAD"}:
@@ -101,6 +103,7 @@ def ingest_usage():
 
 
 @bp.route('/usage', methods=['GET'])
+@require_login_or_agent
 def list_usage():
     try:
         store = _stores().get('token_usage_store')

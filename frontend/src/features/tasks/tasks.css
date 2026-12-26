@@ -1,13 +1,10 @@
 .deck-tasks {
-  --accent: #116c64;
-  --wash: #e3f5ef;
   min-height: 100vh;
   font-size: 14px;
   overflow-wrap: anywhere;
   background: var(--bg-gradient);
   color: var(--text-primary);
 }
-[data-theme=dark] .deck-tasks { --accent: #63e6c7; --wash: #113832 }
 .deck-tasks :is(button,input,select,textarea) {
   font: inherit;
   background: var(--card-bg);
@@ -22,24 +19,22 @@
 .deck-tasks button:hover, .deck-tasks button.chosen { background: var(--wash); color: var(--accent) }
 .deck-tasks button.primary { background: var(--text-primary); color: var(--bg-color) }
 .deck-tasks button.primary:hover { opacity: .82 }
-.deck-tasks .row, .task-bar>div, .deck-tasks nav { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.deck-tasks .row, .deck-tasks nav { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
 .deck-tasks .space { flex: 1 }
-.deck-tasks main, .task-bar>div { max-width: 1380px; margin: auto; padding: 0 4vw }
-.task-bar { background: var(--header-bg); border-bottom: 1px solid var(--border-color) }
-.task-bar>div { padding-block: 13px }
-.task-bar .brand { display: flex; align-items: center; font-size: 22px; font-weight: 800; letter-spacing: -1px; margin-right: 20px }
-.task-bar img { width: 35px; height: 35px; object-fit: contain; margin-right: 7px }
-.task-bar strong { color: var(--accent) }
+.deck-tasks main { max-width: 1380px; margin: auto; padding: 0 4vw }
+.deck-tasks .live::before { content:""; display:inline-block; width:7px; height:7px; background:var(--accent); border-radius:50%; margin-right:8px }
 .deck-tasks .overview { padding: 30px 0 18px }
 .deck-tasks h1, .deck-tasks h2, .deck-tasks h3 { line-height: 1.35; letter-spacing: -.025em }
 .deck-tasks h1 { font-size: 28px; margin: 0 8px 0 0 }
 .deck-tasks h2 { font-size: 23px; margin: 20px 0 8px }
 .deck-tasks h3 { font-size: 17px; margin: 20px 0 12px }
 .deck-tasks small, .deck-tasks .clip { color: var(--text-secondary); font-size: 12px }
-.deck-tasks nav { margin-top: 20px }
+.deck-tasks nav { margin-top: 18px; border-bottom: 1px solid var(--border-color) }
 .deck-tasks nav button, .deck-tasks .plain { border: none; background: transparent }
-.deck-tasks nav button.active { background: var(--wash); color: var(--accent); font-weight: 700 }
-.deck-tasks nav b { margin-left: 5px; font-variant-numeric: tabular-nums }
+.deck-tasks nav button { border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; padding-block: 11px }
+.deck-tasks nav button.active { border-color: var(--accent); color: var(--accent); font-weight: 700 }
+.deck-tasks nav b { margin-left: 5px; font-variant-numeric: tabular-nums; background: var(--bg-secondary); padding: 1px 6px; border-radius: 6px; font-size: 12px }
+.deck-tasks nav .active b { background: var(--wash) }
 .deck-tasks .board { display: grid; grid-template-columns: minmax(390px, .82fr) minmax(0, 1.18fr); align-items: start; gap: 22px; padding-bottom: 60px }
 .deck-tasks .panel, .deck-tasks dialog {
   background: var(--card-bg); border: 1px solid var(--card-border);
@@ -56,27 +51,39 @@
 .deck-tasks .task-row strong { display: block; margin: 7px 0 4px; font-size: 16px }
 .deck-tasks .clip { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .deck-tasks .badge { font-size: 12px; font-weight: 600; border-radius: 6px; background: var(--bg-secondary); color: var(--text-secondary); padding: 2px 8px }
-.deck-tasks :is(.waiting,.unrouted,.alert) { color: #96450c; background: #fff1da }
+.deck-tasks :is(.waiting,.unrouted,.alert) { color: var(--priority-high-text); background: var(--priority-high-bg) }
 .deck-tasks .badge.done { background: var(--wash); color: var(--accent) }
-.deck-tasks :is(.running,.review) { background: #e2ecff; color: #2454a2 }
-.deck-tasks :is(.high,.urgent) { color: #c35431 }
-.deck-tasks .desk { padding: clamp(18px,2.4vw,36px) }
+.deck-tasks :is(.running,.review) { background: var(--priority-medium-bg); color: var(--priority-medium-text) }
+.deck-tasks :is(.high,.urgent) { color: var(--priority-high-text) }
+.deck-tasks .desk { padding: clamp(18px,2vw,28px) }
+.deck-tasks .attention { display:grid; grid-template-columns:auto 1fr auto; width:100%; text-align:left; align-items:center; gap:14px; margin:7px 0 }
+.deck-tasks .attention small { display:block }
 .deck-tasks .empty { text-align: center; padding: 36px 0 }
 .deck-tasks p { white-space: pre-wrap }
 .deck-tasks :is(.alert,.artifact,figure,form) { padding: 16px; border-radius: 12px; margin: 12px 0 }
 .deck-tasks :is(.artifact,figure,form) { background: var(--bg-color) }
 .deck-tasks a:hover, .deck-tasks .artifact a { color: var(--accent); text-decoration: underline }
 .deck-tasks .spotlight {
-  padding: 24px; border-radius: 14px; margin: 10px 0 24px;
-  background: radial-gradient(ellipse at 105% -30%,#268678,transparent 70%),#152b38;
+  padding: 22px; border-radius: 14px; margin: 0 0 18px;
+  background: radial-gradient(ellipse at 105% -30%,#23877c,transparent 70%),#152b38;
   color: #fff;
 }
+.deck-tasks .spotlight h2 { margin: 12px 0 6px }
+.deck-tasks .spotlight p { margin: 6px 0 14px }
+.deck-tasks .spotlight p:last-child { margin-bottom: 0 }
+.deck-tasks .report h3 { margin-block: 12px }
+.deck-tasks .report figure { padding: 18px 22px }
+.deck-tasks .report figcaption { font-weight: 600 }
 .deck-tasks .spotlight small { color: #9fedd6 }
 .deck-tasks .spotlight button { background: white; color: #132d35 }
 .deck-tasks .desk img { display:block; max-width:100%; height:auto; margin:auto }
 .deck-tasks .timeline strong { margin-right: 8px }
-.deck-tasks .meter { display: grid; grid-template-columns: 24% 1fr auto; gap: 14px; align-items: center; margin: 14px 0 }
-.deck-tasks progress { width: 100%; accent-color: var(--accent); height: 14px }
+.deck-tasks .meter { display: grid; grid-template-columns: 24% 1fr auto; gap: 14px; align-items: center; margin: 8px 0; font-variant-numeric: tabular-nums }
+.deck-tasks progress { width: 100%; appearance: none; background: var(--border-color); height: 8px; border: 0; border-radius: 5px; overflow: hidden }
+.deck-tasks progress::-webkit-progress-bar { background: transparent }
+.deck-tasks progress::-webkit-progress-value { background: var(--accent); border-radius: 5px }
+.deck-tasks progress::-moz-progress-bar { background: var(--accent) }
+.deck-tasks .report progress { height: 14px }
 .deck-tasks details { padding: 10px 0; color: var(--text-secondary) }
 .deck-tasks .controls { border-block: 1px solid var(--border-color); margin: 18px 0; padding-block: 18px }
 .deck-tasks dialog { width: min(490px,94vw); background: var(--bg-color); padding: 8px }
@@ -93,23 +100,17 @@
   .deck-tasks .task-list { position: static; max-height: 65vh }
   .deck-tasks.viewing :is(.task-list,.overview) { display:none }
   .deck-tasks.viewing main { padding-top: 14px }
-  .task-bar>div { justify-content: space-between; gap: 8px }
-  .task-bar strong { margin-right: auto }
-  .task-bar button { padding: 7px 10px }
-  .task-bar .brand { font-size: 19px }
-  .task-bar .space { display: block; flex: 0 0 100%; height: 0 }
-  .task-bar>div { row-gap: 4px }
-  .task-bar .primary { flex: 1 }
   .deck-tasks nav { gap: 4px }
   .deck-tasks nav button { padding: 7px; font-size: 13px }
   .deck-tasks .filters { flex-wrap: wrap }
   .deck-tasks .filters input { flex-basis: 100% }
   .deck-tasks .filters select { flex: 1 }
-  .task-bar .brand { margin: 0 }
 }
+@media screen { .deck-tasks .print-only { display: none } }
 @media print {
   .deck-tasks + .toast { display: none }
-  .deck-tasks :is(.task-bar,.overview,.task-list,.no-print,.alert) { display: none }
+  .deck-tasks :is(.overview,.task-list,.no-print,.alert) { display: none }
+  .deck-tasks progress { print-color-adjust: exact }
   .deck-tasks .board { display: block }
   .deck-tasks, .deck-tasks .desk, .deck-tasks .spotlight { color: #111; background: white; border: 0; box-shadow: none; padding: 0 }
   .deck-tasks .spotlight small, .deck-tasks small, .deck-tasks .timeline p { color: #333 }

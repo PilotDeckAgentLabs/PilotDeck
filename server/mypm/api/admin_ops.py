@@ -57,6 +57,12 @@ def _prepare_snapshot(path: str) -> bool:
             conn.execute("SELECT id FROM projects LIMIT 0")
             conn.execute("SELECT state,version FROM tasks LIMIT 0")
             conn.execute("SELECT action FROM task_events LIMIT 0")
+            # Restoring an old snapshot must not resurrect revoked credentials.
+            with conn:
+                conn.execute("""UPDATE agent_tokens
+                    SET revoked_at=strftime('%Y-%m-%dT%H:%M:%f+00:00','now')
+                    WHERE revoked_at IS NULL""")
+                conn.execute("SELECT token_id FROM agent_token_audit LIMIT 0")
             return not conn.execute("PRAGMA foreign_key_check").fetchone()
         finally:
             conn.close()

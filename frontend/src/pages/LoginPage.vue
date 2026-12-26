@@ -3,7 +3,7 @@
     <div class="login-container">
       <div class="login-header">
         <h1 class="login-title">PilotDeck</h1>
-        <p class="login-subtitle">ProjectOps × AgentOps 控制台</p>
+        <p class="login-subtitle">Agent 任务中心 · 跟进执行、处理审批、验收成果</p>
       </div>
 
       <form class="login-form" @submit.prevent="handleLogin">
@@ -50,7 +50,7 @@
       </form>
 
       <div class="login-footer">
-        <p class="hint">默认账号: admin / admin</p>
+        <p class="hint">请使用管理员配置的账号登录。Agent 请通过 API 接入。</p>
       </div>
     </div>
   </div>

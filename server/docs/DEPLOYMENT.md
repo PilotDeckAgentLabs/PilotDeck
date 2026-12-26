@@ -268,7 +268,7 @@ sudo systemctl start pilotdeck
 | `PM_DEBUG` | No | `0` | Debug mode (0=off, 1=on) |
 | `PM_DB_FILE` | No | `data/pm.db` | SQLite database path |
 | `PM_ADMIN_TOKEN` | **Yes*** | _(none)_ | Admin API token |
-| `PM_AGENT_TOKEN` | No | _(none)_ | Agent API token (if not set, agent endpoints are open) |
+| `PM_AGENT_TOKEN` | No | _(none)_ | Legacy supervisor credential. When unset, Agents need an issued token or a configured worker credential. |
 | `PM_SECRET_KEY` | No | _(auto)_ | Flask session secret (auto-generated if not provided) |
 
 **\*PM_ADMIN_TOKEN** is required for:

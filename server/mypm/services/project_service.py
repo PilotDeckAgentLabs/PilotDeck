@@ -18,14 +18,15 @@ class ProjectService:
         self,
         status: Optional[str] = None,
         priority: Optional[str] = None,
-        category: Optional[str] = None
+        category: Optional[str] = None,
+        project_id: Optional[str] = None,
     ) -> Tuple[List[Project], Dict]:
         """Get all projects with optional filtering.
         
         Returns:
             (projects, metadata)
         """
-        return self.store.list(status=status, priority=priority, category=category)
+        return self.store.list(status=status, priority=priority, category=category, project_id=project_id)
     
     def get_project(self, project_id: str) -> Project:
         """Get single project by ID.

@@ -20,6 +20,9 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY server/ ./server/
+COPY pilotdeck-skill/SKILL.md ./pilotdeck-skill/
+COPY pilotdeck-skill/scripts/*.py ./pilotdeck-skill/scripts/
+COPY pilotdeck-skill/references/*.md ./pilotdeck-skill/references/
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
 
 RUN mkdir -p /app/data
