@@ -13,7 +13,10 @@ bp = Blueprint("cloud_auth", __name__)
 @bp.record_once
 def configure(state):
     app = state.app
-    app.extensions["cloud_mailer"] = configured_mailer(app.config["CLOUD_LOCAL"])
+    app.extensions["cloud_mailer"] = configured_mailer(
+        app.config["CLOUD_LOCAL"],
+        registration_closed=app.config["CLOUD_REGISTRATION"] == "closed",
+    )
 
 
 @bp.errorhandler(accounts.AccountError)
@@ -24,10 +27,15 @@ def account_error(error):
 @bp.get("/config")
 def config():
     enabled = current_app.extensions["cloud_mailer"] is not None
-    return jsonify(
-        success=True,
-        data=dict(mode="cloud", emailVerification=enabled, passwordReset=enabled),
-    )
+    data = dict(mode="cloud", emailVerification=enabled, passwordReset=enabled)
+    if current_app.config["CLOUD_REGISTRATION"] == "closed":
+        data["registrationOpen"] = False
+    return jsonify(success=True, data=data)
+
+
+def _require_registration():
+    if current_app.config["CLOUD_REGISTRATION"] != "open":
+        raise accounts.AccountError("暂未开放注册", 403)
 
 
 def _body() -> dict:
@@ -93,6 +101,7 @@ def _signed_in(user: dict):
 
 @bp.post("/register")
 def register():
+    _require_registration()
     body, email = _credentials()
     return _signed_in(accounts.register(email, _password(body), _code(body)))
 
@@ -100,10 +109,12 @@ def register():
 @bp.post("/code")
 def send_code():
     body = _body()
-    email = _email(body.get("email"))
     purpose = body.get("purpose")
     if purpose not in ("register", "reset"):
         raise accounts.AccountError("验证码用途无效")
+    if purpose == "register":
+        _require_registration()
+    email = _email(body.get("email"))
     accounts.limit("mail-ip", request.remote_addr or "", 30, 3600)
     accounts.send_code(email, purpose)
     return jsonify(success=True)

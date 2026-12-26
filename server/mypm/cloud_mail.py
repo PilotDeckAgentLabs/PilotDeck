@@ -40,7 +40,13 @@ class Mailer:
             smtp.send_message(message)
 
 
-def configured_mailer(local: bool) -> Mailer | None:
+def configured_mailer(
+    local: bool, *, registration_closed: bool = False
+) -> Mailer | None:
+    if registration_closed and not any(
+        key.startswith("PILOTDECK_SMTP_") and value for key, value in os.environ.items()
+    ):
+        return None
     host = os.getenv("PILOTDECK_SMTP_HOST", "").strip()
     sender = os.getenv("PILOTDECK_SMTP_FROM", "").strip()
     user = os.getenv("PILOTDECK_SMTP_USER", "").strip()

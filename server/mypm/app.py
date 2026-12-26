@@ -37,6 +37,8 @@ def create_app(config: Config | None = None) -> Flask:
     if config.PILOTDECK_MODE not in ("self_hosted", "cloud"):
         raise RuntimeError("PILOTDECK_MODE must be self_hosted or cloud")
     cloud = config.PILOTDECK_MODE == "cloud"
+    if cloud and config.CLOUD_REGISTRATION not in ("open", "closed"):
+        raise RuntimeError("PILOTDECK_CLOUD_REGISTRATION must be open or closed")
     secure = cloud and not config.CLOUD_LOCAL
     secret = os.getenv("PM_SECRET_KEY", "")
     if secure:

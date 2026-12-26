@@ -20,6 +20,8 @@ For detailed Agent API guide, see [../../docs/agent/AGENT_API.md](../../docs/age
 
 ### Cloud accounts
 
+If `data.registrationOpen` is `false`, hide registration and expect HTTP 403 for registration and registration code requests. Existing accounts can still log in. Check `passwordReset` separately.
+
 | Method and path | JSON body or result |
 | --- | --- |
 | `POST /api/auth/code` | `email`, `purpose` (`register` or `reset`). Delivery requires configured SMTP. |

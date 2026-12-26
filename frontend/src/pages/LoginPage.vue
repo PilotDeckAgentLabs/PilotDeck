@@ -51,6 +51,9 @@
 
       <div v-if="config" class="login-footer">
         <p v-if="!cloud" class="hint">使用管理员分配的账号。Agent 通过独立 Token 接入。</p>
+        <p v-else-if="mode === 'login' && config.registrationOpen === false" class="hint">
+          暂未开放注册，已有账号可直接登录。
+        </p>
         <p v-else-if="mode === 'login'" class="hint">
           还没有账号？<button class="text-action" :disabled="busy" @click="switchMode('register')">注册账号</button>
         </p>

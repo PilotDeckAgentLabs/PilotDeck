@@ -51,7 +51,8 @@ class CloudAuthTests(unittest.TestCase):
         self.client = self.app.test_client()
 
     def post(self, route, status=200, **body):
-        response = self.client.post("/api/auth/" + route, json=body)
+        origin = None if self.config.CLOUD_LOCAL else self.config.WEB_ORIGIN
+        response = self.client.post("/api/auth/" + route, base_url=origin, json=body)
         self.assertEqual(response.status_code, status, route)
         self.assertIs(response.json["success"], status == 200)
         return response.json
@@ -242,6 +243,97 @@ class CloudAuthTests(unittest.TestCase):
             db.execute("CREATE TABLE unrelated (id TEXT)")
         with self.assertRaisesRegex(RuntimeError, "account database"):
             cloud_accounts.initialize(self.root, local=True)
+
+    def test_closed_production_without_smtp_preserves_existing_access(self):
+        self.config.CLOUD_LOCAL = False
+        self.config.CLOUD_DIR = str(self.root / "production")
+        origin = self.config.WEB_ORIGIN = "https://example.test"
+        with patch.dict(os.environ):
+            self.enable_mail()
+            code = self.code(self.email, "register")
+            signed = self.post(
+                "register", email=self.email, password=self.password, code=code
+            )
+        self.delivery.reset_mock()
+        self.config.CLOUD_REGISTRATION = "closed"
+        self.client = create_app(self.config).test_client()
+        settings = self.client.get("/api/auth/config", base_url=origin).json["data"]
+        self.assertEqual(
+            settings,
+            dict(
+                mode="cloud",
+                registrationOpen=False,
+                emailVerification=False,
+                passwordReset=False,
+            ),
+        )
+        self.post("register", 403, email=self.email, password=self.password)
+        for purpose in ("register", "reset"):
+            self.post("code", 403, email=self.email, purpose=purpose)
+        self.post("reset-password", 403, email=self.email, password=self.password)
+        self.delivery.assert_not_called()
+        self.assertEqual(
+            self.post("login", username=self.email, password=self.password), signed
+        )
+        self.client.environ_base["HTTP_X_PILOTDECK_LIBRARY"] = signed["data"]["user"][
+            "libraryId"
+        ]
+        self.post(
+            "change-password", currentPassword=self.password, password=self.replacement
+        )
+        self.assertEqual(
+            self.post("login", username=self.email, password=self.replacement), signed
+        )
+        with patch.dict(os.environ, PILOTDECK_SMTP_PORT="465"):
+            with self.assertRaisesRegex(RuntimeError, "PILOTDECK_SMTP_HOST"):
+                create_app(self.config)
+        self.config.CLOUD_REGISTRATION = "open"
+        with self.assertRaisesRegex(RuntimeError, "PILOTDECK_SMTP_HOST"):
+            create_app(self.config)
+
+    def test_closed_production_with_smtp_allows_reset_and_can_reopen(self):
+        self.config.CLOUD_LOCAL = False
+        self.config.CLOUD_DIR = str(self.root / "production")
+        origin = self.config.WEB_ORIGIN = "https://example.test"
+        self.enable_mail()
+        code = self.code(self.email, "register")
+        self.post("register", email=self.email, password=self.password, code=code)
+        applicant = "new@example.test"
+        pending = self.code(applicant, "register")
+        self.delivery.reset_mock()
+        self.config.CLOUD_REGISTRATION = "closed"
+        self.client = create_app(self.config).test_client()
+        settings = self.client.get("/api/auth/config", base_url=origin).json["data"]
+        self.assertFalse(settings["registrationOpen"])
+        self.assertTrue(settings["passwordReset"])
+        self.post(
+            "register", 403, email=applicant, password=self.password, code=pending
+        )
+        self.post("code", 403, email=applicant, purpose="register")
+        self.delivery.assert_not_called()
+        with patch.object(
+            cloud_accounts, "time", return_value=cloud_accounts.time() + 61
+        ):
+            reset = self.code(self.email, "reset")
+            self.post(
+                "reset-password",
+                email=self.email,
+                password=self.replacement,
+                code=reset,
+            )
+            self.post("login", username=self.email, password=self.replacement)
+            self.config.CLOUD_REGISTRATION = "open"
+            self.client = create_app(self.config).test_client()
+            settings = self.client.get("/api/auth/config", base_url=origin).json["data"]
+            self.assertNotIn("registrationOpen", settings)
+            fresh = self.code(applicant, "register")
+            self.post("register", email=applicant, password=self.password, code=fresh)
+
+    def test_registration_environment_rejects_unknown_modes(self):
+        with patch.dict(os.environ, PILOTDECK_CLOUD_REGISTRATION="invalid"):
+            self.config.CLOUD_REGISTRATION = Config().CLOUD_REGISTRATION
+        with self.assertRaisesRegex(RuntimeError, "PILOTDECK_CLOUD_REGISTRATION"):
+            create_app(self.config)
 
     def test_local_access_requires_loopback_and_no_proxy(self):
         self.assertEqual(self.client.get("/api/auth/config").status_code, 200)

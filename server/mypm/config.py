@@ -10,6 +10,7 @@ class Config:
     def __init__(self):
         self.PILOTDECK_MODE = os.getenv("PILOTDECK_MODE", "self_hosted")
         self.CLOUD_LOCAL = os.getenv("PILOTDECK_CLOUD_LOCAL") == "1"
+        self.CLOUD_REGISTRATION = os.getenv("PILOTDECK_CLOUD_REGISTRATION", "open")
         default_dir = "cloud-local" if self.CLOUD_LOCAL else "cloud"
         self.CLOUD_DIR = os.getenv("PILOTDECK_CLOUD_DIR", os.path.join(self.DATA_DIR, default_dir))
         self.WEB_ORIGIN = os.getenv("PM_WEB_ORIGIN", "").rstrip("/")

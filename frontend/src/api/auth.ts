@@ -3,6 +3,7 @@ import type { User, LoginRequest, AuthResponse } from './types'
 
 export interface AuthConfig {
   mode: 'self_hosted' | 'cloud'
+  registrationOpen?: boolean
   emailVerification: boolean
   passwordReset: boolean
 }

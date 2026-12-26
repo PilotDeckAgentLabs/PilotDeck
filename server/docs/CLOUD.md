@@ -36,12 +36,13 @@ python server/main.py
 | 变量 | 取值 |
 | --- | --- |
 | `PILOTDECK_MODE` | `cloud` |
+| `PILOTDECK_CLOUD_REGISTRATION` | 默认 `open`。内测前设为 `closed`，同时关闭注册入口、注册 API 和注册发码，保留已有账号登录和改密 |
 | `PILOTDECK_CLOUD_LOCAL`、`PM_DEBUG` | 均为 `0` |
 | `PILOTDECK_CLOUD_DIR` | 持久化绝对路径，示例 `/var/lib/pilotdeck-cloud`。不得放在静态资源或临时发布目录中 |
 | `PM_WEB_ORIGIN` | 对外 HTTPS 源，示例 `https://cloud.example.com`。与代理转发的主机和端口一致 |
 | `PM_PORT` | 本机上游端口，默认 `8689`。与其他实例共机时换用空闲端口 |
 | `PM_SECRET_KEY` | 独立、稳定的随机密钥，至少 32 字符，通过密钥管理器注入 |
-| `PILOTDECK_SMTP_HOST`、`PILOTDECK_SMTP_FROM` | 邮件服务器和已授权发件地址，生产必填 |
+| `PILOTDECK_SMTP_HOST`、`PILOTDECK_SMTP_FROM` | 邮件服务器和已授权发件地址，生产开放注册时必填 |
 | `PILOTDECK_SMTP_SECURITY`、`PILOTDECK_SMTP_PORT` | 默认 `ssl` / `465`。也可用 `starttls` / `587` |
 | `PILOTDECK_SMTP_USER`、`PILOTDECK_SMTP_PASSWORD` | SMTP 需认证时成对注入 |
 
@@ -59,7 +60,8 @@ location / {
 
 ## 验收与维护
 
-- 从公网 HTTPS 入口核对 `/api/auth/config` 为 `cloud` 且邮箱验证和找回密码均开启。实际收信完成注册及重置。匿名访问项目应为 401，运维接口应为 404。
+- 暂未配置发信时，设为 `closed` 且不设置任何 `PILOTDECK_SMTP_*`。核对 `/api/auth/config` 返回 `mode=cloud`、`registrationOpen=false`、`passwordReset=false`。注册与注册发码应返回 403。
+- 开放前先配置 SMTP 并验证实际收信，再切换到 `open` 并重启。核对邮箱验证和找回密码均开启，完成一次注册与密码重置。匿名访问项目应为 401，运维接口应为 404。
 - 使用两个测试账号分别创建同名项目和任务，验证网页和各自的 Skill `round` 只显示本库内容。验证审批、报告、注销和吊销 Token。仓库内 `scripts/ci.cmd test`、`build`、`ui` 可离线于生产环境复测，邮件使用模拟投递。
 - 备份或恢复前停止写入，保留同一时点的整个 Cloud 目录及 SQLite 日志文件。先在隔离环境恢复验证，再切换。旧的单库备份脚本不覆盖 Cloud。恢复历史备份后复核凭据撤销记录，避免旧授权重新生效。
 - 仅使用 `/api/health` 不能确认账号库、业务库和邮件可用。遇到 503 核对目录挂载、权限、库标识和备份，禁止创建空库替代缺失数据。
