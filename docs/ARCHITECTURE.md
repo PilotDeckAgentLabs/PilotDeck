@@ -17,7 +17,7 @@ This document provides a high-level system architecture overview for all develop
 PilotDeck tracks work as independently reviewable tasks. A project provides long-lived context and a route to an external execution session. The default `/tasks` queue and the project-specific queue opened from `/projects` share one source of truth.
 
 1. The supervisor registers a goal, provenance and acceptance criteria. An owner resolves uncertain project assignments. The owner can also send a clarification for supervisor review or mark an existing task complete with an explanation, even if the project is unknown. Both paths preserve the decision history without approving any pending action.
-2. The host hands work to the project session. The session claims the task and reports progress, milestones, approval requests and delivery. Recording an action does not start or stop a process.
+2. For Agent-led work, the host hands work to the project session. The session claims the task and reports progress, milestones, approval requests and delivery. Recording an action does not start or stop a process.
 3. The owner resolves approval requests. Reviewers verify delivery and publish versioned task reports. Follow-up tasks link to completed work in the same project.
 
 See the [task API](../server/docs/API_REFERENCE.md) and [database upgrade instructions](../server/docs/DATABASE.md).
@@ -62,7 +62,7 @@ PilotDeck/
 │       └── AUTHENTICATION.md  # Auth system
 ├── frontend/                  # Vue 3 frontend
 │   ├── src/
-│   │   ├── features/          # tasks/ and projects/ own their types, API and UI
+│   │   ├── features/          # tasks/, projects/ and access/ own their types, API and UI
 │   │   ├── api/               # Shared HTTP, authentication and operations
 │   │   ├── components/        # Vue components
 │   │   ├── stores/            # Pinia stores
@@ -76,14 +76,11 @@ PilotDeck/
 ├── docs/                      # Product documentation
 │   ├── README.md              # Documentation index
 │   ├── ARCHITECTURE.md        # This file (system overview)
-│   ├── agent/                 # Agent integration docs
-│   │   ├── AGENT_API.md       # Agent API guide (EN)
-│   │   ├── AGENT_API.zh-CN.md # Agent API guide (中文)
-│   │   ├── PILOTDECK_SKILL.md # OhMyOpenCode skill (EN)
-│   │   └── PILOTDECK_SKILL.zh-CN.md
-│   └── product/               # Product templates
-│       ├── PROJECT_STATUS_TEMPLATE.md
-│       └── PROJECT_STATUS_TEMPLATE.zh-CN.md
+│   └── agent/                 # Agent API and Skill guides (English and Chinese)
+├── pilotdeck-skill/           # Installable Agent client
+│   ├── SKILL.md               # Entry point for the host
+│   ├── references/            # Task workflow, permissions and reporting
+│   └── scripts/               # CLI and local checklist scanning
 ├── data/                      # Runtime data (gitignored)
 │   └── pm.db                  # SQLite database
 └── scripts/                   # Helper scripts
@@ -95,7 +92,7 @@ PilotDeck/
 
 ### Task lifecycle
 
-`tasks` stores the latest snapshot. A task starts in `unrouted` or `todo`. A local `projectId` is required for assignment. Host project and session identifiers belong to the assignment. Tasks use an integer `version` independent of project `updatedAt`.
+`tasks` stores the latest snapshot. A task starts in `unrouted` or `todo`. A local `projectId` is required for assignment. Host project and session identifiers belong to the assignment. Tasks use an integer `version` independent of project `updatedAt`. New tasks default to `executionMode: owner`. Only the Owner can advance personal work or hand it to an Agent. Supervisor rounds exclude personal tasks from dispatch and recommendations.
 
 Every successful command atomically updates the snapshot and appends one `task_events` row. The [workflow](../server/mypm/tasks/workflow.py) defines transitions and role permissions. The API exposes `availableActions` for the current detail and checks the command again on submission. Approval decisions and report revisions remain queryable via `task_approvals` and `task_reports`.
 
@@ -239,7 +236,7 @@ Admin → Token Auth → Blueprint → Service → SQLite Backup/Restore
 | **Session** | Web UI | Flask session cookies |
 | **Admin Token** | Backup/Restore/Deploy | `X-PM-Token` header |
 | **Task roles** | Task API | Admin session, configured supervisor token or distinct worker token |
-| **Agent Token** | Project activity API | `X-PM-Agent-Token` header (optional) |
+| **Agent Token** | Project activity API | Global supervisor via `X-PM-Agent-Token` |
 
 **Default User**:
 - Username: `admin`
@@ -249,22 +246,13 @@ Admin → Token Auth → Blueprint → Service → SQLite Backup/Restore
 
 ## Key Operational Flows
 
-### 1. Project Updates from Agents
+### 1. Task progress and review
 
-```
-1. Agent reads project (GET /api/projects/<id>)
-   → Captures updatedAt timestamp
+1. A supervisor checks the project and confirmed session in the [workspace mapping](../pilotdeck-skill/references/supervision.md). The host delivers the authorized assignment.
+2. The worker reads `GET /api/tasks/<id>` and sends the current version with each action to `POST /api/tasks/<id>/actions`. On conflict, reload the task and check the available actions.
+3. The Owner handles approval requests. The supervisor verifies the delivery before publishing a report. The task events and report revisions retain the history across sessions.
 
-2. Agent performs work
-
-3. Agent updates project:
-   Option A: Direct PATCH with ifUpdatedAt
-   Option B: Semantic action (POST /api/agent/actions)
-
-4. Agent writes audit event (POST /api/agent/events)
-
-5. Agent updates run status (PATCH /api/agent/runs/<id>)
-```
+Project metadata changes use `PATCH /api/projects/<id>` with `ifUpdatedAt`. The project timeline remains available for project activity.
 
 ### 2. Database Backup & Restore
 
@@ -440,20 +428,6 @@ PM_SECRET_KEY=<secret>          # Flask session secret (auto-generated if not se
 - **Frontend**: Static build, cacheable assets, minimal runtime
 
 ---
-
-## Future Enhancements
-
-- [ ] Multi-user support with RBAC
-- [ ] Real-time updates (WebSocket)
-- [ ] Advanced analytics dashboard
-- [ ] Gantt chart timeline view
-- [ ] Export reports (PDF, CSV)
-- [ ] Webhook integrations
-
----
-
-**Last Updated**: 2026-02-11  
-**Architecture Version**: 2.0 (Refactored documentation structure)
 
 **Related Documentation**:
 - [Documentation Index](./README.md)

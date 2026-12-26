@@ -588,6 +588,7 @@ def inspect(page, base, project, output):
     page.get_by_role("button", name="更多操作", exact=True).click()
     page.get_by_role("button", name="退出", exact=True).click()
     page.wait_for_url(base + "/login")
+    page.locator(".login-page .brand img").evaluate("image => image.decode()")
     assert not errors, errors
 
 

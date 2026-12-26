@@ -34,6 +34,25 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     ci.revision()
 
+    def test_local_build_omits_unstaged_deletions(self):
+        icon = self.stage / "frontend/public/res/icon.png"
+        icon.parent.mkdir(parents=True)
+        icon.write_bytes(b"icon")
+        paths = "frontend/old-icon.png\0frontend/public/res/icon.png\0"
+        with (
+            patch.object(ci, "ROOT", self.stage),
+            patch.object(ci, "git", return_value=paths),
+            patch.dict(os.environ, GIT_COMMIT=""),
+        ):
+            ci.copy_tracked(self.release, "frontend")
+            self.assertEqual(
+                (self.release / "frontend/public/res/icon.png").read_bytes(), b"icon"
+            )
+            self.assertFalse((self.release / "frontend/old-icon.png").exists())
+            with patch.dict(os.environ, GIT_COMMIT=self.commit):
+                with self.assertRaises(FileNotFoundError):
+                    ci.copy_tracked(self.release, "frontend")
+
     def test_archive_scope_and_checksum(self):
         (self.stage / ".env").write_text("outside")
         ci.package(self.release, self.output)

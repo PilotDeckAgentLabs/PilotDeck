@@ -1,6 +1,6 @@
 ---
 name: pilotdeck-skill
-description: Use PilotDeck to scan Markdown TODOs locally, reconcile recurring supervisor rounds, maintain workspace and Codex session mappings, recommend and route tasks, coordinate project sessions, request human approvals, record milestones, verify deliveries, publish reports or explicitly sync project status. 用于跨项目任务管理、人工审批、执行回报与成果验收。
+description: Use PilotDeck to scan Markdown TODOs locally, reconcile recurring supervisor rounds, maintain workspace and Codex session mappings, recommend and route tasks, coordinate project sessions, request human approvals, record milestones, verify deliveries and publish reports. 用于跨项目任务管理、人工审批、执行回报与成果验收。
 ---
 
 # PilotDeck Skill
@@ -14,4 +14,4 @@ Work from the directory containing this file. Use Python 3.10+ and the bundled [
 5. **Pause when blocked.** Follow [approval rules](references/approvals.md). Review the clarification queue before dispatch. Use respond to record a supervisor reply. Only the signed-in human Owner can resolve ambiguous projects, approve, deny, or close a task directly by explanation. Never collect login credentials. A decision changes the task record only.
 6. **Verify and report.** Follow [reports](references/reports.md). Verify the artifacts and acceptance criteria before finalizing. Retain history and require separate authorization for external actions.
 
-Use `python scripts/pilotdeck.py --help` for all commands. For status-file sync requested independently of tasks, follow the optional project workflow in [projects](references/projects.md). Leave scheduling and messaging to the authorized host. Never infer permission to contact sessions, write notes or start background jobs.
+Use `python scripts/pilotdeck.py --help` for all commands. Leave scheduling and messaging to the authorized host. Never infer permission to contact sessions, write notes or start background jobs.

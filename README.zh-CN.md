@@ -64,7 +64,7 @@ PilotDeck 是面向个人开发者与内部团队的 **项目与 Agent 任务控
 
 待确认项目、待审批、已暂停和待验收的任务都可以点 **补充说明**。选择 **交给主管核对** 会保留原申请，主管巡检时核对并回复。任务已在别处完成时，写明情况并点 **标记为已完成** 即可生成报告，无需指定项目。两种操作都不会批准原申请或修改源清单。
 
-任务接口为 `GET /api/tasks/board`、`GET/POST /api/tasks`、`GET /api/tasks/<id>`、`POST /api/tasks/<id>/actions`。任务版本与项目 updatedAt 独立。项目进度仍由原有项目流程管理。升级前备份数据库，启动时自动迁移到 v9，要求 SQLite 3.31+ 并启用 JSON 函数。有任务的项目受删除保护。详见[任务模型与目录结构](docs/ARCHITECTURE.zh-CN.md)。
+任务接口为 `GET /api/tasks/board`、`GET/POST /api/tasks`、`GET /api/tasks/<id>`、`POST /api/tasks/<id>/actions`。任务版本与项目 updatedAt 独立。控制台和 Skill 从服务端读取同一份任务历史。调整项目属性时使用[项目命令](pilotdeck-skill/references/projects.md)。升级前备份数据库，启动时自动迁移到 v9，要求 SQLite 3.31+ 并启用 JSON 函数。有任务的项目受删除保护。详见[任务模型与目录结构](docs/ARCHITECTURE.zh-CN.md)。
 
 在反向代理后按浏览器实际访问源设置 `PM_WEB_ORIGIN`。通过控制台恢复备份会吊销快照中的所有独立 Token，恢复后请重新签发。
 
@@ -115,7 +115,7 @@ Windows 环境也可直接运行 `.\start_server.ps1` 或 `start_server.bat`；L
 ## 文档导航与关联生态
 
 - **架构与前后端手册**：[架构总览](docs/ARCHITECTURE.zh-CN.md)（[EN](docs/ARCHITECTURE.md)） · [前端指南](frontend/docs/README.md) · [后端与数据库设计](server/docs/README.md)
-- **Agent 接入与运维**：[Agent API 指南](docs/agent/AGENT_API.md) · [PilotDeck Skill](docs/agent/PILOTDECK_SKILL.md) · [OpenCode 插件 (`opencode-pilotdeck`)](https://github.com/PilotDeckAgentLabs/opencode-pilotdeck) · [生产部署](server/docs/DEPLOYMENT.md) · [数据库备份恢复](server/docs/DATABASE.md)
+- **Agent 接入与运维**：[Agent API 指南](docs/agent/AGENT_API.zh-CN.md) · [PilotDeck Skill](docs/agent/PILOTDECK_SKILL.zh-CN.md) · [OpenCode 插件 (`opencode-pilotdeck`)](https://github.com/PilotDeckAgentLabs/opencode-pilotdeck) · [生产部署](server/docs/DEPLOYMENT.md) · [数据库备份恢复](server/docs/DATABASE.md)
 - **互补 Agent 工程生态**：
   - **[CrewBeeLab/CrewBee](https://github.com/CrewBeeLab/CrewBee)** —— 面向 OpenCode 起步的可复用 AI Agent Team 资产层（角色分工、规则、独立审查与验收标准）。
   - **[PerrinYong/jops-for-jenkins](https://github.com/PerrinYong/jops-for-jenkins)** —— 面向 AI Agent 的 Jenkins CI/CD 工程 Skill 与零依赖 Go CLI `jops`（[设计文章已刊载于 `jenkins.io/blog` 官方博客](https://www.jenkins.io/blog/2026/12/23/why-ai-agents-still-need-jenkins/)）。

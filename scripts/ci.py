@@ -177,6 +177,9 @@ def tracked(*paths, suffix=None):
         source = ROOT / name
         if source.is_symlink() or not source.resolve().is_relative_to(ROOT):
             raise SystemExit(f"Unexpected link in build inputs: {name}")
+        # git ls-files includes files removed locally until the deletion is staged.
+        if not source.exists() and not os.environ.get("GIT_COMMIT"):
+            continue
         yield name, source
 
 

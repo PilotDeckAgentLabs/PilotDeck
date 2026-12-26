@@ -54,7 +54,7 @@ A global supervisor can manage unrouted work. A scoped supervisor can only acces
 
 ## Tasks
 
-For administrators the console opens at `/tasks`. Browse `/projects` to open the same queue scoped to one project. The cross-project queue tracks ownership, handoffs, approval requests, milestones, delivery review and versioned reports. The [PilotDeck Skill](pilotdeck-skill/SKILL.md) scans Markdown checklists locally. Dispatch and execution remain with the host and project sessions.
+For administrators the console opens at `/tasks`. Browse `/projects` to open the same queue scoped to one project. The cross-project queue tracks ownership, handoffs, approval requests, milestones, delivery review and versioned reports. The [PilotDeck Skill](pilotdeck-skill/SKILL.md) scans Markdown checklists locally. The console and the Skill read the same task history from PilotDeck. Use the [project commands](pilotdeck-skill/references/projects.md) for authorized project changes. Dispatch and execution remain with the host and project sessions.
 
 For pending project decisions, approvals, paused tasks and delivery reviews, an owner can send a clarification to the supervisor or explicitly mark the task complete with a note. Direct completion records a report even without a project. Neither choice grants the requested permission or edits the source checklist.
 
@@ -116,7 +116,7 @@ sudo ./setup_auto_backup.sh   # Optional systemd timer for daily consistent SQLi
 ## Documentation Map
 
 - **Architecture & Data Flow**: [System Architecture](docs/ARCHITECTURE.md) ([中文](docs/ARCHITECTURE.zh-CN.md)) · [Frontend Guide](frontend/docs/README.md) · [Backend & SQLite Design](server/docs/README.md)
-- **Agent Integration & Skills**: [Agent API Reference](docs/agent/AGENT_API.md) · [Bundled PilotDeck Skill](docs/agent/PILOTDECK_SKILL.md) · [OpenCode Plugin (`opencode-pilotdeck`)](https://github.com/PilotDeckAgentLabs/opencode-pilotdeck) · [Project Status Template](docs/product/PROJECT_STATUS_TEMPLATE.md)
+- **Agent Integration & Skills**: [Agent API Reference](docs/agent/AGENT_API.md) · [Bundled PilotDeck Skill](docs/agent/PILOTDECK_SKILL.md) · [OpenCode Plugin (`opencode-pilotdeck`)](https://github.com/PilotDeckAgentLabs/opencode-pilotdeck)
 - **Operations & Security**: [Production Deployment](server/docs/DEPLOYMENT.md) · [Database Backup & Migration](server/docs/DATABASE.md) · [Authentication & Tokens](server/docs/AUTHENTICATION.md)
 
 ---

@@ -35,7 +35,8 @@ Agent 请求必须带 `X-PM-Agent-Token`。登录控制台后由 Owner 为每个
 
 - `GET /agent/me` 返回公开的 `id`、`name`、`role`、`projectId` 和 `expiresAt`。项目范围主管可读写本项目及其任务，旧版运行、事件、动作与用量 API 限全局主管。执行方只使用身份与任务接口。
 - `GET /tasks` 按 `projectId`、`sessionId` 和 `state` 过滤。`POST /tasks` 创建任务。`GET /tasks/<id>` 查询完整历史。`POST /tasks/<id>/actions` 提交 `action` 和最新 `version`。执行方须提供项目及会话标识，主管优先在委派时提供 `workerTokenId` 绑定指定执行方。人工审批仅在 Owner 会话中处理。
-- 参阅 [Skill](PILOTDECK_SKILL.zh-CN.md) 的任务示例。下文旧版项目同步示例使用 Bash 及本地实例，远程使用已授权的 HTTPS 地址。先在受信任终端由宿主注入环境凭据，关闭 shell 跟踪并定义以下函数。
+- `executionMode` 指定由谁推进。新任务默认由 Owner 推进，只有 `agent` 任务可以委派。主管通过[工作空间](../../pilotdeck-skill/references/supervision.md)核对工程及会话，按任务 ID 上报里程碑、审批请求与交付。旧版项目事件只用于项目时间线。
+- 参阅 [Skill](PILOTDECK_SKILL.zh-CN.md) 的任务示例。下文项目活动接口示例使用 Bash 及本地实例，远程使用已授权的 HTTPS 地址。先在受信任终端由宿主注入环境凭据，关闭 shell 跟踪并定义以下函数。
 
 ```bash
 pilotdeck_curl() {
@@ -397,19 +398,6 @@ Query 参数（可选）：
 - `since`
 - `until`
 - `limit`（默认 200，最大 5000）
-
-## 推荐上报流程（`opencode-pilotdeck`）
-
-1) **解析项目身份**（从状态文件）：
-   - 优先级 1：使用 `project.id` → `GET /api/projects/<id>`
-   - 优先级 2：若返回 404 或缺失，则按 `project.name` 搜索 → `GET /api/projects`（客户端过滤）
-   - 优先级 3：若未找到，则创建 → `POST /api/projects`，使用 `name: project.name`
-   - 将解析或创建的 `project.id` 更新回状态文件
-2) 任务/会话开始：`POST /agent/runs`
-3) 关键节点：`POST /agent/events`
-4) 项目变更：优先 `POST /agent/actions`（或 `PATCH /projects/<id>` + event）
-5) 会话空闲或结束：`POST /agent/usage`
-6) 收尾：`PATCH /agent/runs/<runId>`（写 `status`、`summary`、`finishedAt`）
 
 ## Agent 时间线（Events）
 

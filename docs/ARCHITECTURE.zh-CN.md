@@ -8,7 +8,8 @@ PilotDeck 以任务为执行和验收单位。管理员登录后默认进入跨�
 
 - **任务**保存来源、目标、验收条件、优先级和版本。`projectId` 为空时进入 `unrouted`，由 Owner 确认归属后才能委派。`parentId` 串联同项目下由已完成任务派生的后续工作。
 - **项目**保存长期上下文和项目进度。`projectId` 关联 PilotDeck 项目，`codexProjectId`、`workspace`、`sessionId` 和 `agent` 描述外部执行环境。任务完成不自动改写项目进度。
-- **主管**通过 Skill 在本地扫描清单，登记任务，安排交接，核验交付并形成报告。**项目会话**在宿主中执行，按任务回报。**Owner** 决定归属与审批。登记委派、暂停或审批不会控制外部进程。
+- **执行人**由 `executionMode` 指定。新任务默认由 Owner 推进，只有 Owner 可以更新本人任务的进度或将其转交 Agent。主管巡检跳过本人任务，见[分流和巡检规则](../pilotdeck-skill/references/supervision.md)。
+- **主管**通过 Skill 在本地扫描清单，核对工作空间和会话映射，登记任务，安排交接，核验交付并形成报告。**项目会话**在宿主中执行，按任务回报。**Owner** 决定归属与审批。登记委派、暂停或审批不会控制外部进程。
 - **审批与报告**随任务事件追加。当前请求保存在 `pending`，全局队列从任务摘要提取。执行方提交 `Delivery` 后进入验收，主管核验后生成 `Report`。报告修订追加版本，保留原交付和历次结论。
 
 ```text
@@ -39,6 +40,7 @@ server/mypm/
   api/access.py · storage/agent_tokens.py  管理员签发和吊销、身份查询、Skill 下载及审计
   tasks/
     model.py · validation.py              类型、字段与制品校验
+    workspaces.py                         工程、笔记与会话映射
     routes.py · service.py                认证、请求与事务边界
     workflow.py · repository.py           状态转换与 SQLite 读写
   storage/

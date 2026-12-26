@@ -35,7 +35,8 @@ Supply `X-PM-Agent-Token` for Agent requests. The signed-in Owner creates an ind
 
 - `GET /agent/me` returns public `id`, `name`, `role`, `projectId` and `expiresAt`. Scoped supervisors may read and update their project and manage its tasks. Legacy runs, events, actions and usage APIs require a global supervisor. Workers use only identity and task endpoints.
 - `GET /tasks` filters by `projectId`, `sessionId` and `state`. `POST /tasks` creates a task. `GET /tasks/<id>` includes history. `POST /tasks/<id>/actions` accepts an `action` and the current `version`. Workers must specify project and session. Supervisors should bind each assignment to the intended `workerTokenId`. Only Owner sessions may decide approvals.
-- See the [Skill](PILOTDECK_SKILL.md) for the task workflow. The legacy project sync examples below assume Bash and loopback. Use authorized HTTPS addresses remotely. In a trusted shell with tracing disabled and the credential injected, define this function first.
+- New tasks default to `executionMode: owner`. Only `agent` tasks can be assigned. Check the [workspace and session mapping](../../pilotdeck-skill/references/supervision.md) before dispatch. Record milestones, approval requests and deliveries against the task ID. Project events populate a separate timeline.
+- See the [Skill](PILOTDECK_SKILL.md) for the task workflow. The project activity examples below assume Bash and loopback. Use authorized HTTPS addresses remotely. In a trusted shell with tracing disabled and the credential injected, define this function first.
 
 ```bash
 pilotdeck_curl() {
@@ -400,19 +401,6 @@ Query params (optional):
 - `since`
 - `until`
 - `limit` (default 200, max 5000)
-
-## Recommended Reporting Flow (`opencode-pilotdeck`)
-
-1) **Resolve project identity** (from status file):
-   - Priority 1: Use `project.id` → `GET /api/projects/<id>`
-   - Priority 2: If 404 or missing, search by `project.name` → `GET /api/projects` (client-side filter)
-   - Priority 3: If not found, create → `POST /api/projects` with `name: project.name`
-   - Update status file with resolved/created `project.id`
-2) Create run with `POST /agent/runs` at task/session start.
-3) Append key timeline events with `POST /agent/events`.
-4) Write semantic project changes using `POST /agent/actions` (or `PATCH /projects/<id>` + event).
-5) Report usage with `POST /agent/usage` on `session.idle` / run end.
-6) Finalize run by `PATCH /agent/runs/<runId>` with `status`, `summary`, `finishedAt`.
 
 ## Agent Timeline (Events)
 

@@ -19,8 +19,7 @@ Vue 3 component library, frontend architecture, and development workflow.
 Flask API, SQLite storage, and backend architecture.
 
 ### 🔌 I'm Integrating an Agent
-**Start Here**: [agent/AGENT_API.md](./agent/AGENT_API.md)  
-Complete guide to integrating your agent with PilotDeck's API.
+Use the [bundled Skill](../pilotdeck-skill/SKILL.md) to review tasks, coordinate handoffs and report results. See the [Agent API](./agent/AGENT_API.md) for HTTP integrations.
 
 ### 📡 I Need API Documentation
 **Start Here**: [server/docs/API_REFERENCE.md](../server/docs/API_REFERENCE.md)  
@@ -70,32 +69,10 @@ Backup, restore, migration, and database procedures.
 |----------|---------|----------|
 | [AGENT_API.md](./agent/AGENT_API.md) | Agent integration guide (EN) | Agent developers |
 | [AGENT_API.zh-CN.md](./agent/AGENT_API.zh-CN.md) | Agent 集成指南（中文） | Agent 开发者 |
-| [PILOTDECK_SKILL.md](./agent/PILOTDECK_SKILL.md) | OhMyOpenCode Skill guide (EN) | OhMyOpenCode users |
-| [PILOTDECK_SKILL.zh-CN.md](./agent/PILOTDECK_SKILL.zh-CN.md) | OhMyOpenCode Skill 指南（中文） | OhMyOpenCode 用户 |
-
-### Templates & Examples
-
-| Document | Purpose | Audience |
-|----------|---------|----------|
-| [PROJECT_STATUS_TEMPLATE.md](./product/PROJECT_STATUS_TEMPLATE.md) | Agent sync template (EN) | Agent developers |
-| [PROJECT_STATUS_TEMPLATE.zh-CN.md](./product/PROJECT_STATUS_TEMPLATE.zh-CN.md) | Agent 同步模板（中文） | Agent 开发者 |
-
----
-
-## 🆕 What's New
-
-### 2026-02-11: Production Deployment Guide
-- **New Documentation**: Complete `DEPLOYMENT.md` with systemd configuration, environment variables, backup automation, reverse proxy setup, and troubleshooting.
-- **Comprehensive Coverage**: Detailed explanation of `deploy_pull_restart.sh`, service management, and security best practices.
-
-### 2026-02-11: Documentation Refactoring
-- **Separated Concerns**: Documentation is now split into `frontend/docs/` and `server/docs/` for better maintainability.
-- **New Portals**: Created dedicated READMEs for frontend and backend developers.
-- **Updated Structure**: Moved integration docs to `docs/agent/` and templates to `docs/product/`.
-
-### 2026-02-11: Timeline System Launch
-- **New Components**: Modern Agent timeline visualization system
-- **Documentation Updates**: Added comprehensive component and architecture guides.
+| [PILOTDECK_SKILL.md](./agent/PILOTDECK_SKILL.md) | Install and use the bundled Skill | Agent operators |
+| [PILOTDECK_SKILL.zh-CN.md](./agent/PILOTDECK_SKILL.zh-CN.md) | 安装、巡检、执行与验收 | 主管与项目 Agent |
+| [Supervisor workflow](../pilotdeck-skill/references/supervision.md) | Workspaces, checklist reconciliation and routing | Supervisors |
+| [CI and deployment](../scripts/README.md) | Test, build and release | Maintainers |
 
 ---
 
@@ -126,7 +103,7 @@ Backup, restore, migration, and database procedures.
 - **Add a new Vue component?**  
   → [COMPONENTS.md](../frontend/docs/COMPONENTS.md)
 
-- **Understand data flow between Project/Run/Event?**  
+- **Understand how tasks, approvals and reports are stored?**
   → [ARCHITECTURE.md](./ARCHITECTURE.md)
 
 ### Technology Stack Quick Links
@@ -150,10 +127,10 @@ Backup, restore, migration, and database procedures.
 
 ### For Agent Developers
 
-1. **Start**: Read [AGENT_API.md](./agent/AGENT_API.md) introduction (5 min)
-2. **Setup**: Configure auth tokens (2 min)
-3. **Test**: Try example API calls (10 min)
-4. **Integrate**: Implement agent workflow (30 min)
+1. [Verify the Agent role and scope](../pilotdeck-skill/references/authentication.md).
+2. [Identify the project and execution session](../pilotdeck-skill/references/projects.md).
+3. [Review task ownership and allowed actions](../pilotdeck-skill/references/tasks.md).
+4. [Handle approvals](../pilotdeck-skill/references/approvals.md) and [verify deliveries](../pilotdeck-skill/references/reports.md).
 
 ---
 
@@ -173,9 +150,3 @@ Backup, restore, migration, and database procedures.
 - **Found a bug in docs?** → Open a GitHub Issue
 - **Want to improve docs?** → Submit a Pull Request
 - **Have questions?** → Contact the maintainers
-
----
-
-**Documentation Version**: 1.1  
-**Last Updated**: 2026-02-11  
-**Maintained By**: PilotDeck Team

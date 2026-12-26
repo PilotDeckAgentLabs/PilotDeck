@@ -28,6 +28,7 @@ frontend/dist/
 
 # Local runtime data (SQLite, snapshots, legacy imports)
 data/
+/.pilotdeck/
 
 # Deploy runtime files
 deploy_state.json
