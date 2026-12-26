@@ -599,6 +599,7 @@ def run():
                                                  PM_TASK_WORKER_TOKEN="demo-worker"):
         os.environ.pop("PILOTDECK_TOKEN", None)
         cfg = Config()
+        cfg.PILOTDECK_MODE = "self_hosted"
         cfg.DB_FILE = str(Path(temp) / "demo.db")
         if dist := os.environ.get("PILOTDECK_UI_DIST"):
             cfg.STATIC_FOLDER = cfg.FRONTEND_DIST_DIR = dist

@@ -30,6 +30,7 @@ INPUTS = (
     "Jenkinsfile",
     ".nvmrc",
     "server/main.py",
+    "server/requirements-cloud.txt",
     "server/mypm",
     "requirements.txt",
     "LICENSE",
@@ -121,6 +122,7 @@ def lint():
         "-m",
         "ruff",
         "check",
+        "server/main.py",
         "server/mypm",
         "pilotdeck-skill/scripts",
         "scripts/ci.py",
@@ -128,6 +130,7 @@ def lint():
         "scripts/check_release.py",
         "scripts/smoke_test_api.py",
         "scripts/smoke_tasks_ui.py",
+        "scripts/smoke_cloud_ui.py",
         *sorted(ROOT.glob("scripts/test_*.py")),
     )
     run(
@@ -246,7 +249,7 @@ def assemble():
             suffix=".py",
         )
         copy_tracked(release, "pilotdeck-skill", suffix=(".md", ".py"))
-        copy_tracked(release, "requirements.txt", "LICENSE")
+        copy_tracked(release, "requirements.txt", "server/requirements-cloud.txt", "LICENSE")
         (release / "REVISION").write_text(commit + "\n", encoding="ascii")
         if revision() != commit:
             raise SystemExit("Checkout changed during assembly")
@@ -292,6 +295,7 @@ def ui():
             local if local.is_file() else sys.executable
         )
         run(browser_python, "-B", "-m", "scripts.smoke_tasks_ui", env=env)
+        run(browser_python, "-B", "-m", "scripts.smoke_cloud_ui", env=env)
 
 
 def publish_check():

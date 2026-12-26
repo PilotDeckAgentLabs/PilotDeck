@@ -144,6 +144,7 @@ class TaskEvent(_EventHeader, total=False):
 
     executionMode: ExecutionMode
     executionReason: str
+    userId: str
     tokenId: str
     tokenName: str
     workerTokenId: str

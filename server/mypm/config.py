@@ -6,6 +6,13 @@ import os
 
 class Config:
     """Application configuration."""
+
+    def __init__(self):
+        self.PILOTDECK_MODE = os.getenv("PILOTDECK_MODE", "self_hosted")
+        self.CLOUD_LOCAL = os.getenv("PILOTDECK_CLOUD_LOCAL") == "1"
+        default_dir = "cloud-local" if self.CLOUD_LOCAL else "cloud"
+        self.CLOUD_DIR = os.getenv("PILOTDECK_CLOUD_DIR", os.path.join(self.DATA_DIR, default_dir))
+        self.WEB_ORIGIN = os.getenv("PM_WEB_ORIGIN", "").rstrip("/")
     
     # Paths
     ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))

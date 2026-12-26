@@ -2,7 +2,9 @@
 """Projects API endpoints."""
 
 from sqlite3 import IntegrityError
-from flask import Blueprint, jsonify, request, current_app, g
+from flask import Blueprint, jsonify, request, g
+
+from ..libraries import library
 
 from ..domain.errors import ProjectNotFoundError, ValidationError, ConcurrencyConflictError
 from ..domain.auth import require_login_or_agent
@@ -11,17 +13,12 @@ from ..domain.auth import require_login_or_agent
 bp = Blueprint('projects', __name__)
 
 
-def _get_project_service():
-    """Get ProjectService from app extensions."""
-    return current_app.extensions.get('project_service')
-
-
 @bp.route('', methods=['GET'])
 @require_login_or_agent
 def list_projects():
     """Get all projects (supports filtering)."""
     try:
-        service = _get_project_service()
+        service = library().projects
         
         # Query params
         status = request.args.get('status')
@@ -50,7 +47,7 @@ def list_projects():
 def get_project(project_id: str):
     """Get single project by ID."""
     try:
-        service = _get_project_service()
+        service = library().projects
         project = service.get_project(project_id)
         
         return jsonify({
@@ -68,7 +65,7 @@ def get_project(project_id: str):
 def create_project():
     """Create new project."""
     try:
-        service = _get_project_service()
+        service = library().projects
         project_data = request.json or {}
         
         project = service.create_project(project_data)
@@ -89,7 +86,7 @@ def create_project():
 def update_project(project_id: str):
     """Update project (full PUT semantics)."""
     try:
-        service = _get_project_service()
+        service = library().projects
         updates = request.json or {}
         
         project = service.update_project(project_id, updates)
@@ -110,7 +107,7 @@ def update_project(project_id: str):
 def patch_project(project_id: str):
     """Partial update for agents (PATCH semantics)."""
     try:
-        service = _get_project_service()
+        service = library().projects
         updates = request.get_json(silent=True) or {}
         
         # Extract optimistic lock parameter
@@ -142,7 +139,7 @@ def patch_project(project_id: str):
 def delete_project(project_id: str):
     """Delete project."""
     try:
-        service = _get_project_service()
+        service = library().projects
         try:
             service.delete_project(project_id)
         except IntegrityError:
@@ -163,7 +160,7 @@ def delete_project(project_id: str):
 def reorder_projects():
     """Reorder projects by ID list (for drag-drop persistence)."""
     try:
-        service = _get_project_service()
+        service = library().projects
         body = request.json or {}
         ids = body.get('ids')
         
@@ -174,7 +171,7 @@ def reorder_projects():
             }), 400
         
         projects = service.reorder_projects(ids)
-        store = current_app.extensions['stores']['projects_store']
+        store = library().project_store
         last_updated = store.last_updated() if store else None
         
         return jsonify({
@@ -196,7 +193,7 @@ def batch_update_projects():
       {"ops": [{"id": "proj-...", "patch": {...}, "ifUpdatedAt": "...", "opId": "..."}, ...]}
     """
     try:
-        service = _get_project_service()
+        service = library().projects
         body = request.get_json(silent=True) or {}
         ops = body.get('ops')
         
@@ -207,7 +204,7 @@ def batch_update_projects():
             }), 400
         
         results, changed = service.batch_update(ops)
-        store = current_app.extensions['stores']['projects_store']
+        store = library().project_store
         last_updated = store.last_updated() if store else None
         
         return jsonify({

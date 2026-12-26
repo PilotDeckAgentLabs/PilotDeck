@@ -48,7 +48,7 @@ def expiration(value: object) -> str | None:
     return result
 
 
-def issue(path: str, body: dict) -> dict:
+def issue(path: str, body: dict, *, library_id: str | None = None) -> dict:
     name = body.get("name")
     role = body.get("role")
     project = body.get("projectId")
@@ -63,7 +63,9 @@ def issue(path: str, body: dict) -> dict:
     if project is not None and (not isinstance(project, str) or not project.strip()):
         raise ValueError("项目 ID 无效")
     expires = expiration(body.get("expiresAt"))
-    secret = TOKEN_PREFIX + token_urlsafe(32)
+    # The routing prefix is public. The digest covers both the prefix and secret.
+    prefix = f"{TOKEN_PREFIX}{library_id}." if library_id else TOKEN_PREFIX
+    secret = prefix + token_urlsafe(32)
     digest = sha256(secret.encode()).hexdigest()
     token_id = uuid4().hex
     with closing(connect(path)) as db, db:

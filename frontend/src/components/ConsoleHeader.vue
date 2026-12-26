@@ -3,11 +3,13 @@ import { ref } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { useTheme } from '../composables/useTheme'
 import DeckIcon from './DeckIcon.vue'
+import AccountDialog from './AccountDialog.vue'
 import LogoutButton from './LogoutButton.vue'
 
 const auth = useAuthStore()
 const { currentTheme, toggleTheme } = useTheme()
 const menuOpen = ref(false)
+const accountOpen = ref(false)
 const menuButton = ref<HTMLButtonElement>()
 function closeMenu() {
   menuOpen.value = false
@@ -35,6 +37,10 @@ function onFocusOut(event: FocusEvent) {
           :aria-expanded="menuOpen" @click="menuOpen=!menuOpen"><DeckIcon name="more" /></button>
         <div id="console-options" class="options" :class="{open: menuOpen}" @click="menuOpen=false">
           <slot name="tools" />
+          <button v-if="auth.isCloud" :title="auth.user?.email" aria-haspopup="dialog"
+            @click="closeMenu(); accountOpen = true">
+            <DeckIcon name="person" /><span>我的账号</span>
+          </button>
           <button @click="toggleTheme" :title="currentTheme==='dark' ? '切换浅色' : '切换深色'">
             <DeckIcon :name="currentTheme==='dark' ? 'sun' : 'moon'" />
             <span>{{ currentTheme==='dark' ? '浅色' : '深色' }}</span>
@@ -44,6 +50,7 @@ function onFocusOut(event: FocusEvent) {
         <slot />
       </div>
     </div>
+    <AccountDialog v-if="accountOpen && auth.isCloud" @close="accountOpen = false" />
   </header>
 </template>
 

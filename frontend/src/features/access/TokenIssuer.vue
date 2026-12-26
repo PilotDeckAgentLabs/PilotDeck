@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { useAuthStore } from '../../stores/auth'
 import type { ProjectOption } from '../tasks/model'
 import { issueToken, type AgentToken, type TokenPolicy } from './api'
 
+const auth = useAuthStore()
 const props = defineProps<{ projects: ProjectOption[]; projectId?: string }>()
 const emit = defineEmits<{ issued: [metadata: AgentToken]; saved: [] }>()
 const dialog = ref<HTMLDialogElement>()
@@ -95,17 +97,18 @@ defineExpose({ open })
           <option value="supervisor">主管</option>
         </select>
       </label>
-      <small>{{ role === 'worker' ? '领取任务并回报进度。委派时可绑定此 Token。' : '可建任务、委派、代记与验收。审批仍由管理员决定。' }}</small>
+      <small v-if="role === 'worker'">领取任务并回报进度。委派时可绑定此 Token。</small>
+      <small v-else>可建任务、委派、代记与验收。审批仍由{{ auth.isCloud ? '你' : '管理员' }}决定。</small>
       <label>项目范围
         <select v-model="scope" required>
           <option value="" disabled>选择授权范围</option>
           <option v-for="project in projects" :key="project.id" :value="project.id">{{ project.name }}</option>
-          <option value="*">全部项目（含未来项目）</option>
+          <option value="*">{{ auth.isCloud ? '此账号的全部项目' : '全部项目' }}（含未来项目）</option>
         </select>
       </label>
       <small v-if="!projects.length">暂无项目。只授权单个项目时，请先<RouterLink to="/projects">前往创建项目</RouterLink>。</small>
       <small v-if="scope === '*'" class="warning">
-        此授权覆盖现有和未来的全部项目。<template v-if="role === 'supervisor'">全局主管还能管理项目并调用旧版 Agent 接口。</template>
+        此授权覆盖{{ auth.isCloud ? '此账号' : '' }}现有和未来的全部项目。<template v-if="role === 'supervisor'">{{ auth.isCloud ? '主管' : '全局主管' }}还能管理项目并调用旧版 Agent 接口。</template>
       </small>
       <label>有效期
         <select v-model="validity">

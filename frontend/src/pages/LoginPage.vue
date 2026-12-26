@@ -2,74 +2,72 @@
   <main class="login-page">
     <div class="login-container">
       <header class="login-header">
-        <div class="brand"><FlightScene /><img src="/res/icon-black.png" alt=""><span>PilotDeck</span></div>
-        <h1 class="login-title">登录工作台</h1>
-        <p class="login-subtitle">跟进 Agent 任务、处理审批、验收成果。</p>
-        <p v-if="destination" class="destination">登录后继续查看{{ destination }}</p>
+        <div class="brand">
+          <FlightScene /><img src="/res/icon-black.png" alt=""><span>PilotDeck</span>
+          <small v-if="cloud">Cloud</small>
+        </div>
+        <h1 class="login-title">{{ heading }}</h1>
+        <p class="login-subtitle">{{ subtitle }}</p>
+        <p v-if="mode === 'login' && destination" class="destination">登录后继续查看{{ destination }}</p>
       </header>
 
-      <form class="login-form" @submit.prevent="handleLogin" @input="errorMessage=''">
+      <div v-if="!config" class="config-status" role="status">
+        <template v-if="errorMessage">
+          {{ errorMessage }} <button class="text-action" @click="loadConfig">重试</button>
+        </template>
+        <template v-else>正在加载…</template>
+      </div>
+      <form v-else class="auth-form login-form" @submit.prevent="submit" @input="errorMessage = ''">
         <div class="form-group">
-          <label for="username" class="form-label">用户名</label>
-          <input
-            id="username"
-            v-model="username"
-            type="text"
-            class="form-input"
-            placeholder="请输入用户名"
-            required
-            autocomplete="username"
-            :disabled="isLoading"
-          />
+          <label for="username" class="form-label">{{ cloud ? '邮箱' : '用户名' }}</label>
+          <input id="username" ref="identity" v-model="username" :type="cloud ? 'email' : 'text'"
+            class="form-input" :placeholder="cloud ? '请输入邮箱地址' : '请输入用户名'"
+            required autocomplete="username" :disabled="busy" />
         </div>
 
-        <div class="form-group">
-          <label for="password" class="form-label">密码</label>
-          <div class="password-field">
-            <input
-              id="password"
-              v-model="password"
-              :type="showPassword ? 'text' : 'password'"
-              class="form-input"
-              placeholder="请输入密码"
-              required
-              autocomplete="current-password"
-              :disabled="isLoading"
-            />
-            <button type="button" :aria-pressed="showPassword" aria-label="显示密码" :disabled="isLoading" @click="showPassword = !showPassword">
-              {{ showPassword ? '隐藏' : '显示' }}
+        <div v-if="needsCode" class="form-group">
+          <label for="code" class="form-label">邮箱验证码</label>
+          <div class="code-field">
+            <input id="code" ref="verification" v-model="code" inputmode="numeric" autocomplete="one-time-code"
+              class="form-input" pattern="[0-9]{6}" maxlength="6" placeholder="6 位数字" required :disabled="busy" />
+            <button type="button" :disabled="busy || cooldown > 0" @click="sendCode">
+              {{ sending ? '发送中…' : cooldown ? cooldown + ' 秒后重发' : '发送验证码' }}
             </button>
           </div>
         </div>
+        <p v-if="notice" class="notice" role="status">{{ notice }}</p>
 
-        <div v-if="errorMessage" class="error-message" role="alert">
-          {{ errorMessage }}
-        </div>
+        <PasswordFields :key="mode" id="password" v-model="password" :label="mode === 'reset' ? '新密码' : '密码'"
+          :confirm-id="mode === 'login' ? undefined : 'confirm-password'" :disabled="busy">
+          <button v-if="mode === 'login' && cloud && config.passwordReset" type="button"
+            class="text-action" :disabled="busy" @click="switchMode('reset')">忘记密码</button>
+        </PasswordFields>
 
-        <button
-          type="submit"
-          class="login-button"
-          :disabled="isLoading"
-        >
-          <span v-if="!isLoading">登录 <DeckIcon name="arrow" /></span>
-          <span v-else>登录中...</span>
+        <div v-if="errorMessage" class="error-message" role="alert">{{ errorMessage }}</div>
+        <button type="submit" class="auth-submit login-button" :disabled="busy">
+          <span>{{ submitting ? '正在' + action + '…' : action }} <DeckIcon name="arrow" /></span>
         </button>
       </form>
 
-      <div class="login-footer">
-        <p class="hint">使用管理员分配的账号。Agent 通过独立 Token 接入。</p>
+      <div v-if="config" class="login-footer">
+        <p v-if="!cloud" class="hint">使用管理员分配的账号。Agent 通过独立 Token 接入。</p>
+        <p v-else-if="mode === 'login'" class="hint">
+          还没有账号？<button class="text-action" :disabled="busy" @click="switchMode('register')">注册账号</button>
+        </p>
+        <button v-else class="text-action" :disabled="busy" @click="switchMode('login')">返回登录</button>
       </div>
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isTaskView } from '../features/tasks/model'
 import { useAuthStore } from '../stores/auth'
-import { login } from '../api/auth'
+import { getAuthConfig, login, register, resetPassword, sendVerificationCode, type AuthConfig } from '../api/auth'
 import FlightScene from '../components/FlightScene.vue'
+import PasswordFields from '../components/PasswordFields.vue'
 import DeckIcon from '../components/DeckIcon.vue'
 import { ApiError } from '../api/http'
 
@@ -87,31 +85,108 @@ const destination = computed(() => {
   if (page.value === 'tasks') return route.query.task ? '这项任务' : ''
   return pages[page.value]
 })
-const showPassword = ref(false)
 
+type Mode = 'login' | 'register' | 'reset'
+const config = ref<AuthConfig>()
+const mode = ref<Mode>('login')
+const cloud = computed(() => config.value?.mode === 'cloud')
+const needsCode = computed(() => mode.value === 'reset' || (mode.value === 'register' && config.value?.emailVerification))
+const heading = computed(() => ({ login: '登录工作台', register: '注册账号', reset: '重置密码' })[mode.value])
+const action = computed(() => ({ login: '登录', register: '创建账号', reset: '重置密码' })[mode.value])
+const subtitle = computed(() => ({
+  login: '跟进 Agent 任务、处理审批、验收成果。',
+  register: '每个账号都有独立的项目和任务。',
+  reset: '使用注册邮箱接收验证码，设置新密码。',
+})[mode.value])
+
+const identity = ref<HTMLInputElement>()
+const verification = ref<HTMLInputElement>()
 const username = ref('')
 const password = ref('')
+const code = ref('')
 const errorMessage = ref('')
-const isLoading = ref(false)
+const notice = ref('')
+const submitting = ref(false)
+const sending = ref(false)
+const busy = computed(() => submitting.value || sending.value)
 
-async function handleLogin() {
-  if (isLoading.value) return
+async function loadConfig() {
+  errorMessage.value = ''
+  try {
+    config.value = await getAuthConfig()
+  } catch {
+    errorMessage.value = '无法加载登录设置，请检查网络。'
+  }
+}
+onMounted(loadConfig)
+
+function switchMode(next: Mode) {
+  mode.value = next
+  password.value = ''
+  errorMessage.value = ''
+  nextTick(() => identity.value?.focus())
+}
+
+const cooldown = ref(0)
+let timer: number
+onUnmounted(() => window.clearInterval(timer))
+watch([username, mode], () => {
+  code.value = ''
+  cooldown.value = 0
+  window.clearInterval(timer)
+  notice.value = ''
+}, { flush: 'sync' })
+
+async function sendCode() {
+  if (busy.value || cooldown.value || mode.value === 'login' || !identity.value?.reportValidity()) return
+  errorMessage.value = ''
+  notice.value = ''
+  sending.value = true
+  try {
+    await sendVerificationCode(username.value.trim(), mode.value)
+    notice.value = mode.value === 'reset' ? '若邮箱已注册，请查收验证码，10 分钟内有效。' : '请查收验证码，10 分钟内有效。'
+    cooldown.value = 60
+    timer = window.setInterval(() => {
+      if (--cooldown.value <= 0) window.clearInterval(timer)
+    }, 1000)
+  } catch (error) {
+    errorMessage.value = error instanceof ApiError && error.statusCode ? error.message : '验证码发送失败，请稍后重试。'
+  } finally {
+    sending.value = false
+    nextTick(() => verification.value?.focus())
+  }
+}
+
+async function submit() {
+  if (busy.value) return
   if (!username.value.trim() || !password.value.trim()) {
-    errorMessage.value = '请输入用户名和密码'
+    errorMessage.value = cloud.value ? '请输入邮箱和密码' : '请输入用户名和密码'
     return
   }
 
   errorMessage.value = ''
-  isLoading.value = true
-
+  notice.value = ''
+  submitting.value = true
   try {
-    const user = await login({
-      username: username.value,
-      password: password.value,
-    })
+    const email = username.value.trim()
+    if (mode.value === 'reset') {
+      await resetPassword(email, code.value, password.value)
+      authStore.notifySessionChange()
+      switchMode('login')
+      notice.value = '密码已重置，请使用新密码登录。'
+      return
+    }
+    const user = mode.value === 'register'
+      ? await register(email, password.value, needsCode.value ? code.value : undefined)
+      : await login({ username: cloud.value ? email : username.value, password: password.value })
 
     authStore.setUser(user)
     password.value = ''
+    if (cloud.value) authStore.notifySessionChange()
+    if (mode.value === 'register') {
+      await router.replace('/')
+      return
+    }
     const query: Record<string, string> = {}
     const view = route.query.view
     if (page.value === 'tasks' && isTaskView(view)) query.view = view
@@ -121,12 +196,14 @@ async function handleLogin() {
     }
     await router.replace(authStore.isOwner && page.value ? { name: page.value, query } : '/')
   } catch (error) {
-    showPassword.value = false
-    errorMessage.value = error instanceof ApiError && error.statusCode === 401
-      ? '用户名或密码不正确，请核对后重试。'
-      : '暂时无法登录，请检查网络和服务状态后重试。'
+    if (error instanceof ApiError && error.statusCode === 401 && mode.value === 'login') {
+      errorMessage.value = cloud.value ? '邮箱或密码不正确，请核对后重试。' : '用户名或密码不正确，请核对后重试。'
+    } else {
+      errorMessage.value = cloud.value && error instanceof ApiError && error.statusCode
+        ? error.message : '暂时无法' + action.value + '，请检查网络和服务状态后重试。'
+    }
   } finally {
-    isLoading.value = false
+    submitting.value = false
   }
 }
 </script>
@@ -196,22 +273,6 @@ async function handleLogin() {
   margin: 12px 0 0;
 }
 [data-theme="dark"] .brand img { filter: invert(1); mix-blend-mode: screen }
-.password-field { position: relative }
-.password-field input { padding-right: 68px }
-.password-field button {
-  font-family: inherit;
-  font-size: 14px;
-  border-radius: 7px;
-  position: absolute;
-  inset: 2px 2px 2px auto;
-  padding: 0 13px;
-  background: none;
-  border: none;
-  color: var(--accent);
-  font-weight: 600;
-  cursor: pointer;
-}
-.password-field button:hover { background: var(--wash) }
 .login-page button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 
 .login-title {
@@ -229,86 +290,6 @@ async function handleLogin() {
   color: var(--text-secondary);
 }
 
-.login-form {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.form-label {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.form-input {
-  width: 100%;
-  padding: 0.75rem 1rem;
-  font-size: 1rem;
-  color: var(--text-primary);
-  background: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 9px;
-  transition: border-color .15s, box-shadow .15s;
-  font-family: inherit;
-}
-
-.form-input:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--wash);
-}
-
-.form-input:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.form-input::placeholder {
-  color: var(--text-muted);
-}
-
-.error-message {
-  padding: 0.75rem 1rem;
-  font-size: 0.875rem;
-  color: var(--priority-urgent-text);
-  background: var(--priority-urgent-bg);
-  border: 1px solid rgba(239, 68, 68, 0.2);
-  border-radius: var(--border-radius-sm);
-}
-
-.login-button span { display: inline-flex; align-items: center; gap: 7px }
-.login-button {
-  margin-top: 4px;
-  width: 100%;
-  padding: 0.875rem 1.5rem;
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--accent-on);
-  background: var(--accent);
-  border: none;
-  border-radius: 9px;
-  cursor: pointer;
-  transition: filter .15s, box-shadow .15s;
-  font-family: inherit;
-}
-
-.login-button:hover:not(:disabled) {
-  filter: brightness(.92);
-  box-shadow: var(--shadow-sm);
-}
-
-.login-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
 .login-footer {
   margin-top: 22px;
   padding-top: 18px;
@@ -322,6 +303,28 @@ async function handleLogin() {
   font-size: 0.8125rem;
   color: var(--muted);
 }
+
+.brand small {
+  font-size: 12px; font-weight: 650; letter-spacing: 0; color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  padding: 1px 7px; background: var(--card-bg); border-radius: 10px;
+}
+.text-action {
+  color: var(--accent); background: none; border: none; padding: 0;
+  font-size: 14px; font-weight: 600;
+}
+.text-action:hover { text-decoration: underline }
+.login-footer .text-action { padding-inline: 5px; min-height: 32px }
+.code-field { display: flex; gap: 8px }
+.code-field input { min-width: 0; letter-spacing: .16em }
+.code-field button {
+  flex-shrink: 0; font-size: 14px; font-weight: 600; color: var(--accent);
+  padding-inline: 12px; background: var(--wash); border: 1px solid transparent; border-radius: 9px;
+}
+.code-field button:hover:not(:disabled) { border-color: currentColor }
+.code-field button:disabled, .text-action:disabled { opacity: .6 }
+.notice { margin: 0; font-size: 14px; color: var(--status-completed-text) }
+.login-page .config-status { margin: 20px var(--inset); text-align: center; color: var(--text-secondary) }
 
 @media (max-height: 680px) {
   .brand, .login-header { margin-bottom: 16px }

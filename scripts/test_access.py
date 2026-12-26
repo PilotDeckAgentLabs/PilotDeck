@@ -28,6 +28,7 @@ class AccessTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         config = Config()
+        config.PILOTDECK_MODE = "self_hosted"
         config.DB_FILE = self.db = str(Path(root.name) / "access.db")
         self.app = create_app(config)
         self.owner = self.app.test_client()

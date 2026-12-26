@@ -234,7 +234,7 @@
     />
 
     <OpsModal
-      v-if="showOpsModal"
+      v-if="showOpsModal && !auth.isCloud"
       @close="showOpsModal = false"
     />
   </div>

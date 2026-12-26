@@ -24,6 +24,8 @@
 
 打开任务中心，查看现在能推进什么、哪些任务在等你、谁已经接手、上次做到了哪里。交付时直接查看结论、关键步骤、图表和制品，再决定是否启动后续研究、整理或对外触达。模型用量与费用保留为可选的项目统计。
 
+**部署方式**　默认自托管，沿用原有数据库和登录方式。[PilotDeck Cloud](server/docs/CLOUD.md) 复用同一套前后端，通过邮箱注册，每个账号独享一个项目与任务库。Agent Token 只对签发它的库有效。自托管数据不会自动迁入 Cloud。
+
 > **免部署直接查看界面**：点击打开 **[在线交互界面导览 (`pilotdeckagentlabs.github.io/PilotDeck`)](https://pilotdeckagentlabs.github.io/PilotDeck/)**；手头暂未部署也可先点右上角 ⭐ **[Star 收藏备查](https://github.com/PilotDeckAgentLabs/PilotDeck)**。
 
 ![任务中心演示数据，展示待办、推荐项和等待人工处理的事项](docs/img/pilotdeck-tasks.png)

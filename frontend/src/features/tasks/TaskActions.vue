@@ -7,10 +7,12 @@ import { getWorkspaces, submitAction } from './api'
 import { listTokens, tokenState, type AgentToken } from '../access/api'
 import { fields, labels, requiredFields } from './actionFields'
 import { createProject } from '../projects/api'
+import { useAuthStore } from '../../stores/auth'
 import { useToast } from '../../composables/useToast'
 
 const props = defineProps<{ task: TaskDetail; projects: ProjectOption[] }>()
 const emit = defineEmits<{ refresh: []; follow: []; saved: []; takeover: [] }>()
+const auth = useAuthStore()
 const toast = useToast()
 const busy = ref(false)
 const draft = ref<ActionFields>({})
@@ -362,7 +364,7 @@ async function save() {
               <small v-else-if="loadingWorkers">正在加载有效身份…</small>
               <small v-else-if="invalidWorker" class="field-error">原绑定不可用，请重新选择。</small>
               <small v-else-if="changedRecipient" class="field-error">会话已更换，请重新确认执行方身份。</small>
-              <small v-else-if="draft.workerTokenId">只有绑定的执行方能直接领取与回报，主管和管理员仍可代记。</small>
+              <small v-else-if="draft.workerTokenId">只有绑定的执行方能直接领取与回报，主管和{{ auth.isCloud ? '你' : '管理员' }}仍可代记。</small>
               <small v-else>不绑定时，同范围的其他执行方凭会话 ID 也可领取。<RouterLink :to="{path:'/access',query:taskQuery}">管理 Token →</RouterLink></small>
             </template>
             <textarea v-else-if="['detail','summary','checks','result','work','artifact','verification'].includes(key)" :name="key" :aria-required="requiredFields[mode]?.includes(key)"

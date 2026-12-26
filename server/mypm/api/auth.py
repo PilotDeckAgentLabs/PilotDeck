@@ -9,6 +9,13 @@ from ..storage.sqlite_db import connect
 bp = Blueprint('auth', __name__)
 
 
+@bp.get("/config")
+def auth_config():
+    return jsonify(success=True, data={
+        "mode": "self_hosted", "emailVerification": False, "passwordReset": False,
+    })
+
+
 def _verify_password(password: str, password_hash: str) -> bool:
     """Verify password against hash."""
     return hashlib.sha256(password.encode()).hexdigest() == password_hash

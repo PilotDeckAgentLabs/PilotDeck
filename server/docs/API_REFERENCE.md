@@ -16,12 +16,28 @@ For detailed Agent API guide, see [../../docs/agent/AGENT_API.md](../../docs/age
 
 ## Authentication
 
+`GET /api/auth/config` returns `data.mode` (`self_hosted` or `cloud`), `emailVerification` and `passwordReset`. Self-hosted is the default. [Cloud setup and storage](CLOUD.md) describes the production entry point.
+
+### Cloud accounts
+
+| Method and path | JSON body or result |
+| --- | --- |
+| `POST /api/auth/code` | `email`, `purpose` (`register` or `reset`). Delivery requires configured SMTP. |
+| `POST /api/auth/register` | `email`, `password`, `code` when enabled. Creates the account and its library, then signs in. |
+| `POST /api/auth/login` | `email` (or `username`) and `password`. |
+| `GET /api/auth/me` | Returns the same `data.user` as login, including `id`, `email` and `libraryId`. |
+| `POST /api/auth/change-password` | `currentPassword`, `password`. Replaces the current session and revokes all others. |
+| `POST /api/auth/reset-password` | `email`, `code`, `password`. Revokes all browser sessions for that account. Sign in again. |
+| `POST /api/auth/logout` | Revokes the current browser session. |
+
+Send JSON from the same origin. Authenticated web clients echo `user.libraryId` in `X-PilotDeck-Library` on data requests, password changes and logout. A mismatch returns `409 ACCOUNT_CHANGED`. Discard stale state and reload. The server resolves the library from the session or the verified Agent credential. Never combine the two. Cloud's `admin` role means owner of one library. Instance administration and environment-based Agent credentials are self-hosted only.
+
 ### Web UI (Session Cookie)
 - `POST /api/auth/login` - Login with username/password
 - `GET /api/auth/me` - Check current session
 - `POST /api/auth/logout` - Logout
 
-### Admin Operations (Token Header)
+### Admin Operations (Token Header, self-hosted only)
 Header: `X-PM-Token: <PM_ADMIN_TOKEN>`
 
 ### Agent access and lifecycle

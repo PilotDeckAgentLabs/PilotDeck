@@ -12,6 +12,8 @@ python pilotdeck-skill/scripts/pilotdeck.py install
 
 ## 为每个 Agent 配置一次
 
+在 PilotDeck Cloud 中，用目标账号创建 Token。“全部项目”仅覆盖这个账号的库。切换账号或实例时，同时更换服务地址和对应的 Token，重新核对身份。客户端原样传入完整 Token，无需指定账号或库 ID。Cloud 不接受自托管版的共享凭据。
+
 1. Owner 登录控制台的 Agent 接入页，按实际执行者创建独立 API Token，选择主管或执行方、项目范围和有效期。明文只显示一次。泄漏或遗失时吊销并重新创建。
 2. 通过宿主的凭据管理器或进程环境注入 `PILOTDECK_TOKEN` 和 `PILOTDECK_URL`。不用命令参数、聊天、笔记、仓库、日志、交接单或状态文件传递 Token。一个进程只配置当前角色的凭据。API Token 用于身份鉴别，与模型的 Token 消耗无关。
 3. 地址填服务根地址，省略 `/api`。只访问 Owner 授权的实例。默认 `http://127.0.0.1:8689`，HTTP 仅限回环地址，远程用 HTTPS。客户端拒绝重定向和 URL 内嵌凭据。

@@ -6,6 +6,7 @@ from datetime import datetime
 from flask import Blueprint, jsonify, current_app
 
 from ..domain.enums import PROJECT_STATUSES, PROJECT_PRIORITIES
+from ..libraries import library
 
 
 bp = Blueprint('meta', __name__)
@@ -25,8 +26,14 @@ def health_check():
 def api_meta():
     """Lightweight, agent-friendly metadata about the service."""
     try:
-        store = current_app.extensions['stores']['projects_store']
-        projects, meta = store.list() if store else ([], {})
+        if current_app.config["PILOTDECK_MODE"] == "cloud":
+            return jsonify(success=True, data={
+                "service": "PilotDeck Cloud",
+                "apiBase": "/api",
+                "auth": {"agentTokenRequired": True, "agentHeader": "X-PM-Agent-Token"},
+                "capabilities": {"tasks": True, "projects": True, "agentTokens": True},
+            })
+        projects, meta = library().project_store.list()
         
         return jsonify({
             "success": True,

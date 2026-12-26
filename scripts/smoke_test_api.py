@@ -24,6 +24,7 @@ class SmokeTestAPI(unittest.TestCase):
         db_file = os.path.join(self._tmp.name, 'pm.db')
 
         cfg = Config()
+        cfg.PILOTDECK_MODE = "self_hosted"
         cfg.DB_FILE = db_file
         env = patch.dict(os.environ, PM_AGENT_TOKEN="smoke-supervisor", PM_TASK_WORKER_TOKEN="")
         env.start()

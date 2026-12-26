@@ -50,6 +50,11 @@ const router = createRouter({
 router.beforeEach(async to => {
   const auth = useAuthStore()
   if (!auth.user) auth.setUser(await checkAuth())
+  // Back/forward can reopen a URL from a previous account after a logout.
+  const previousLibrary = window.history.state?.pilotDeckLibrary
+  if (previousLibrary && previousLibrary !== auth.user?.libraryId && (to.query.project || to.query.task)) {
+    return { name: auth.user ? 'tasks' : 'login', replace: true }
+  }
   if (!auth.user && to.meta.requiresAuth !== false) {
     if (!to.name) return '/login'
     // Only carry the route name and resource IDs. URLs can contain private parameters.
@@ -64,6 +69,13 @@ router.beforeEach(async to => {
   }
   if (auth.user && to.name === 'login') return '/'
   if (to.meta.ownerOnly && !auth.isOwner) return '/projects'
+})
+
+router.afterEach((_to, _from, failure) => {
+  const libraryId = useAuthStore().user?.libraryId
+  if (libraryId && !failure) {
+    window.history.replaceState({ ...window.history.state, pilotDeckLibrary: libraryId }, '')
+  }
 })
 
 export default router

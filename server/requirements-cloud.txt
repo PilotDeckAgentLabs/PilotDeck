@@ -1,0 +1,2 @@
+# Only needed for the production Cloud entrypoint in server/main.py.
+waitress==3.0.2

@@ -163,6 +163,7 @@ def mutate(
     role: Role,
     *,
     agent: AgentIdentity | None = None,
+    user_id: str | None = None,
 ) -> TaskSnapshot:
     action = field(body, "action", True, 40) if task_id else "create"
     if not permitted(action, role):
@@ -170,6 +171,8 @@ def mutate(
     with repo.transaction(path, write=True) as db:
         now = datetime.now(timezone.utc).isoformat()
         event = TaskEvent(at=now, action=action, actor=role)
+        if user_id and role == "owner":
+            event["userId"] = user_id
         if agent:
             event["tokenId"] = agent.id
             event["tokenName"] = agent.name

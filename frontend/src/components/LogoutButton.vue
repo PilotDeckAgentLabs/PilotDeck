@@ -12,6 +12,11 @@ const toast = useToast()
 async function signOut() {
   try {
     await logout()
+    if (auth.isCloud) {
+      auth.notifySessionChange()
+      auth.restartSession()
+      return
+    }
     auth.setUser(null)
     await router.replace('/login')
     toast.success('已退出登录')

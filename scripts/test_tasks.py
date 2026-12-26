@@ -29,6 +29,7 @@ class TaskTests(unittest.TestCase):
         auth.start()
         self.addCleanup(auth.stop)
         self.cfg = Config()
+        self.cfg.PILOTDECK_MODE = "self_hosted"
         self.cfg.DB_FILE = str(self.root / "test.db")
         self.app = create_app(self.cfg)
         self.owner = self.app.test_client()

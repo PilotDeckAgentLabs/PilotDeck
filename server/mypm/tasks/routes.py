@@ -2,9 +2,10 @@
 
 from typing import get_args
 
-from flask import Blueprint, current_app, g, jsonify, request, session
+from flask import Blueprint, g, jsonify, request, session
 
 from ..domain.auth import authenticate_agent, supplied_token
+from ..libraries import database
 from . import repository as repo, workspaces
 from .model import TaskAction, TaskError, TaskQuery
 from .service import list_tasks, read_task, mutate, supervisor_round
@@ -31,10 +32,6 @@ def authenticate():
 @bp.errorhandler(TaskError)
 def invalid(exc):
     return jsonify(success=False, error=str(exc)), exc.status
-
-
-def database():
-    return current_app.config["DB_FILE"]
 
 
 @bp.get("", defaults={"board": False})
@@ -81,7 +78,7 @@ def save_workspace(project_id):
     if not isinstance(body, dict) or body.get("projectId", project_id) != project_id:
         raise TaskError("请提交当前项目的工作空间对象")
     with repo.transaction(database(), write=True) as db:
-        actor = g.agent.id if "agent" in g else "owner"
+        actor = g.agent.id if "agent" in g else g.get("cloud_user", {}).get("id", "owner")
         return jsonify(success=True, data=workspaces.save(db, project_id, body, actor))
 
 
@@ -110,5 +107,8 @@ def change(task_id=None):
         g.audit_action = "create"
     elif isinstance(action, str) and action in get_args(TaskAction):
         g.audit_action = body["action"]
-    result = mutate(database(), task_id, body, g.role, agent=g.get("agent"))
+    result = mutate(
+        database(), task_id, body, g.role, agent=g.get("agent"),
+        user_id=g.get("cloud_user", {}).get("id"),
+    )
     return jsonify(success=True, data=result), (200 if task_id else 201)

@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """Statistics API endpoints."""
 
-from flask import Blueprint, jsonify, current_app, request
+from flask import Blueprint, jsonify, request
+
+from ..libraries import library
 
 from ..domain.auth import require_login_or_agent
 
@@ -9,27 +11,12 @@ from ..domain.auth import require_login_or_agent
 bp = Blueprint("stats", __name__)
 
 
-def _get_project_service():
-    """Get ProjectService from app extensions."""
-    return current_app.extensions.get("project_service")
-
-
-def _get_token_usage_store():
-    stores = current_app.extensions.get("stores", {})
-    return stores.get("token_usage_store")
-
-
 @bp.route("", methods=["GET"])
 @require_login_or_agent
 def get_statistics():
     """Get project statistics."""
     try:
-        service = _get_project_service()
-        if not service:
-            return jsonify(
-                {"success": False, "error": "project_service not configured"}
-            ), 500
-        stats = service.get_statistics()
+        stats = library().projects.get_statistics()
 
         return jsonify({"success": True, "data": stats})
     except Exception as e:
@@ -41,11 +28,7 @@ def get_statistics():
 def get_token_statistics():
     """Get token/cost aggregation for web dashboards."""
     try:
-        store = _get_token_usage_store()
-        if not store:
-            return jsonify({"success": False, "error": "stores not configured"}), 500
-
-        data = store.aggregate(
+        data = library().usage.aggregate(
             project_id=request.args.get("projectId"),
             agent_id=request.args.get("agentId"),
             workspace=request.args.get("workspace"),

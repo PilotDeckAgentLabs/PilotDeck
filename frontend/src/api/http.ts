@@ -1,3 +1,5 @@
+import { useAuthStore } from '../stores/auth'
+
 export const API_BASE_URL = '/api'
 
 // ===== Error Handling =====
@@ -23,6 +25,11 @@ export async function apiFetch<T = unknown>(
 
   try {
     const headers = new Headers(options.headers)
+    const auth = useAuthStore()
+    const libraryId = auth.user?.libraryId
+    if (libraryId && path !== '/auth/me' && path !== '/auth/config') {
+      headers.set('X-PilotDeck-Library', libraryId)
+    }
     if (typeof options.body === 'string') headers.set('Content-Type', 'application/json')
     const res = await fetch(url, {
       credentials: 'include',  // Include cookies for session
@@ -31,7 +38,7 @@ export async function apiFetch<T = unknown>(
     })
 
     const text = await res.text()
-    let json: { error?: string; message?: string; output?: string; exitCode?: number } | null = null
+    let json: { code?: string; error?: string; message?: string; output?: string; exitCode?: number } | null = null
 
     try {
       json = text ? JSON.parse(text) : null
@@ -40,6 +47,12 @@ export async function apiFetch<T = unknown>(
     }
 
     if (!res.ok) {
+      const accountChanged = res.status === 409 && json?.code === 'ACCOUNT_CHANGED'
+      const expired = res.status === 401 && libraryId
+      if (accountChanged || expired) {
+        auth.restartSession()
+        throw new ApiError('登录状态已变化，正在重新加载。')
+      }
       const errMsg = (json && (json.error || json.message)) || `HTTP ${res.status}`
       const output = (json && json.output) ? String(json.output || '') : ''
       const exitCode = (json && json.exitCode) ? ` (exit ${json.exitCode})` : ''

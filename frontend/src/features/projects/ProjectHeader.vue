@@ -13,9 +13,9 @@ defineEmits<{
 <template>
   <ConsoleHeader class="project-header">
     <template #tools>
-      <span class="username" :title="auth.user?.username">{{ auth.user?.username }}</span>
+      <span v-if="!auth.isCloud" class="username" :title="auth.user?.username">{{ auth.user?.username }}</span>
       <button @click="$emit('show-stats')"><DeckIcon name="progress" />统计信息</button>
-      <button @click="$emit('show-ops')">运维</button>
+      <button v-if="!auth.isCloud" @click="$emit('show-ops')">运维</button>
     </template>
     <button class="primary" @click="$emit('add-project')"><DeckIcon name="plus" />添加项目</button>
   </ConsoleHeader>

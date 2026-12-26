@@ -1,28 +1,15 @@
 # -*- coding: utf-8 -*-
 import uuid
 from datetime import datetime
-from typing import Optional, cast
+from typing import Optional
 
 from ..domain.auth import require_agent, require_login_or_agent
-from ..services.agent_service import AgentService
+from ..libraries import library
 from ..services.project_actions import apply_project_actions
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, jsonify, request
 
 
 bp = Blueprint('agent_api', __name__)
-
-
-def _stores():
-    return current_app.extensions.get('stores', {})
-
-
-def _project_service():
-    return current_app.extensions.get('project_service')
-
-
-def _agent_service() -> AgentService:
-    # create_app registers the service before mounting this blueprint.
-    return cast(AgentService, current_app.extensions.get('agent_service'))
 
 
 def _parse_iso(ts: str) -> Optional[datetime]:
@@ -49,19 +36,14 @@ def agent_actions():
         if not isinstance(actions, list) or not actions:
             return jsonify({"success": False, "error": "actions must be a non-empty array"}), 400
 
-        stores = _stores()
-        events_store = stores.get('agent_events_store')
-        project_service = _project_service()
-        if not events_store or not project_service:
-            return jsonify({"success": False, "error": "stores not configured"}), 500
-
+        current = library()
         results, changed = apply_project_actions(
             actions,
             default_project_id=default_project_id,
             agent_id=agent_id,
             run_id=run_id,
-            project_service=project_service,
-            events_store=events_store,
+            project_service=current.projects,
+            events_store=current.events,
         )
 
         return jsonify({
@@ -69,7 +51,7 @@ def agent_actions():
             "data": {
                 "results": results,
                 "changed": changed,
-                "lastUpdated": getattr(stores.get('projects_store'), 'last_updated', lambda: None)(),
+                "lastUpdated": current.project_store.last_updated(),
             }
         })
     except Exception as e:
@@ -82,10 +64,7 @@ def agent_create_event():
     if not ok:
         return err
 
-    stores = _stores()
-    events_store = stores.get('agent_events_store')
-    if not events_store:
-        return jsonify({"success": False, "error": "stores not configured"}), 500
+    events_store = library().events
 
     try:
         body = request.get_json(silent=True) or {}
@@ -120,10 +99,7 @@ def agent_create_event():
 @require_login_or_agent
 def agent_list_events():
 
-    stores = _stores()
-    events_store = stores.get('agent_events_store')
-    if not events_store:
-        return jsonify({"success": False, "error": "stores not configured"}), 500
+    events_store = library().events
 
     try:
         project_id = request.args.get('projectId')
@@ -165,7 +141,7 @@ def agent_create_run():
         return err
 
     try:
-        agent_service = _agent_service()
+        agent_service = library().agents
         
         body = request.get_json(silent=True) or {}
         run = agent_service.create_run(body)
@@ -189,7 +165,7 @@ def agent_list_runs():
     """List agent runs with filtering."""
 
     try:
-        agent_service = _agent_service()
+        agent_service = library().agents
         
         project_id = request.args.get('projectId')
         agent_id = request.args.get('agentId')
@@ -239,7 +215,7 @@ def agent_get_run(run_id: str):
 
     try:
         from ..domain.errors import AgentRunNotFoundError
-        agent_service = _agent_service()
+        agent_service = library().agents
         
         run = agent_service.get_run(run_id)
         return jsonify({"success": True, "data": run})
@@ -259,7 +235,7 @@ def agent_patch_run(run_id: str):
 
     try:
         from ..domain.errors import AgentRunNotFoundError
-        agent_service = _agent_service()
+        agent_service = library().agents
         
         patch = request.get_json(silent=True) or {}
         run = agent_service.patch_run(run_id, patch)

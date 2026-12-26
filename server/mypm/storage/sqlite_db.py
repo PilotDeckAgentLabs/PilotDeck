@@ -25,10 +25,14 @@ def migration(fn: Callable[[sqlite3.Connection], None]) -> Callable[[sqlite3.Con
 
 
 def connect(db_path: str) -> sqlite3.Connection:
-    os.makedirs(os.path.dirname(db_path), exist_ok=True)
+    # Cloud connections use a server-generated file URI with mode=rw. A missing
+    # library must never be recreated by a read or an Agent request.
+    uri = db_path.startswith("file:")
+    if not uri:
+        os.makedirs(os.path.dirname(db_path), exist_ok=True)
 
     # timeout is in seconds (float). This controls how long sqlite3 waits on database locks.
-    conn = sqlite3.connect(db_path, timeout=5.0)
+    conn = sqlite3.connect(db_path, timeout=5.0, uri=uri)
     conn.row_factory = sqlite3.Row
 
     # Pragmas: applied per-connection.
@@ -54,7 +58,7 @@ def set_user_version(conn: sqlite3.Connection, v: int) -> None:
     conn.execute(f'PRAGMA user_version={int(v)};')
 
 
-def migrate(conn: sqlite3.Connection) -> None:
+def migrate(conn: sqlite3.Connection, *, local_users: bool = True) -> None:
     """Apply schema migrations up to latest."""
     current = get_user_version(conn)
     target = len(MIGRATIONS)
@@ -68,6 +72,8 @@ def migrate(conn: sqlite3.Connection) -> None:
     with conn:
         for idx in range(current, target):
             MIGRATIONS[idx](conn)
+            if local_users and MIGRATIONS[idx] is _v4_add_users_table:
+                _seed_local_admin(conn)
             set_user_version(conn, idx + 1)
 
 
@@ -260,8 +266,6 @@ def _v3_add_agentops_and_usage(conn: sqlite3.Connection) -> None:
 @migration
 def _v4_add_users_table(conn: sqlite3.Connection) -> None:
     """Add users table for authentication."""
-    from datetime import datetime, timezone
-    import secrets
     
     conn.executescript(
         """
@@ -279,12 +283,14 @@ def _v4_add_users_table(conn: sqlite3.Connection) -> None:
         """
     )
     
-    # Initialize default admin user with a secure random password
-    # The password will be "admin" hashed with bcrypt
-    # Using bcrypt's default rounds (12)
+
+def _seed_local_admin(conn: sqlite3.Connection) -> None:
+    """Preserve the original self-hosted bootstrap contract only."""
     import hashlib
+    import secrets
+    from datetime import datetime, timezone
+
     admin_password = "admin"
-    # Simple SHA256 hash for now - should use bcrypt in production
     password_hash = hashlib.sha256(admin_password.encode()).hexdigest()
     
     now = datetime.now(timezone.utc).isoformat()

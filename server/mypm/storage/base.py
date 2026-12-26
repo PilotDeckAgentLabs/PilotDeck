@@ -7,10 +7,12 @@ from .sqlite_db import connect, migrate
 
 
 class Database:
-    def __init__(self, path: str):
+    def __init__(self, path: str, *, library_id: str | None = None):
         self.path = path
         with closing(connect(path)) as db:
-            migrate(db)
+            if library_id is not None and _meta_get(db, "library_id") != library_id:
+                raise ValueError("Library identity mismatch")
+            migrate(db, local_users=library_id is None)
 
 
 class Store:

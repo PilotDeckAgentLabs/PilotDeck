@@ -8,12 +8,9 @@ from flask import Blueprint, current_app, g, jsonify, request, send_file, sessio
 
 from ..domain.auth import authenticate_agent, supplied_token
 from ..storage import agent_tokens
+from ..libraries import database
 
 bp = Blueprint("access", __name__)
-
-
-def database() -> str:
-    return current_app.config["DB_FILE"]
 
 
 @bp.before_request
@@ -85,7 +82,7 @@ def create_token():
     if not isinstance(body, dict):
         return jsonify(success=False, error="需要 JSON 对象"), 400
     try:
-        issued = agent_tokens.issue(database(), body)
+        issued = agent_tokens.issue(database(), body, library_id=g.get("library_id"))
     except ValueError as exc:
         return jsonify(success=False, error=str(exc)), 400
     return jsonify(success=True, data=issued), 201

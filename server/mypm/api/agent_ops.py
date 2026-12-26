@@ -2,14 +2,11 @@
 """Agent profiles/capabilities and token usage APIs."""
 
 from ..domain.auth import require_agent, require_login_or_agent
-from flask import Blueprint, jsonify, request, current_app
+from flask import Blueprint, jsonify, request
+from ..libraries import library
 
 
 bp = Blueprint('agent_ops_api', __name__)
-
-
-def _stores():
-    return current_app.extensions.get('stores', {})
 
 
 def _to_bool(v):
@@ -29,7 +26,7 @@ def register_directory(path: str, store_key: str, label: str):
     """Expose the same CRUD contract for both types of agent metadata."""
     @require_login_or_agent
     def collection():
-        store = _stores()[store_key]
+        store = library().directories[store_key]
         if request.method in {"GET", "HEAD"}:
             items = store.list(enabled=_to_bool(request.args.get("enabled")))
             return jsonify(success=True, data=items, total=len(items))
@@ -41,7 +38,7 @@ def register_directory(path: str, store_key: str, label: str):
 
     @require_login_or_agent
     def resource(key):
-        store = _stores()[store_key]
+        store = library().directories[store_key]
         if request.method in {"GET", "HEAD"}:
             item = store.get(key)
         else:
@@ -73,9 +70,7 @@ def ingest_usage():
     if not ok:
         return err
     try:
-        store = _stores().get('token_usage_store')
-        if not store:
-            return jsonify({"success": False, "error": "stores not configured"}), 500
+        store = library().usage
 
         body = request.get_json(silent=True) or {}
         records = body.get('records') if isinstance(body.get('records'), list) else [body]
@@ -106,9 +101,7 @@ def ingest_usage():
 @require_login_or_agent
 def list_usage():
     try:
-        store = _stores().get('token_usage_store')
-        if not store:
-            return jsonify({"success": False, "error": "stores not configured"}), 500
+        store = library().usage
         limit = request.args.get('limit')
         lim = 200
         if limit:

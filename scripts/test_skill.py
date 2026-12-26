@@ -458,6 +458,7 @@ class SkillTests(unittest.TestCase):
 
     def start_server(self):
         config = Config()
+        config.PILOTDECK_MODE = "self_hosted"
         config.DB_FILE = str(self.root / "pilotdeck.db")
         app = create_app(config)
         server = make_server("127.0.0.1", 0, app, request_handler=QuietRequests)

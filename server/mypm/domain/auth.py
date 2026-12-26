@@ -43,6 +43,9 @@ def authenticate_agent():
     """Resolve the presented identity, without granting any particular endpoint."""
     if "agent" in g:
         return None
+    # Cloud credentials are verified when the request is bound to a library.
+    if current_app.config["PILOTDECK_MODE"] == "cloud":
+        return jsonify(success=False, error="请提供有效的 Agent Token"), 401
     supplied = supplied_token()
     if supplied:
         # A managed credential must never fall back to legacy permissions after revocation.

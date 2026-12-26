@@ -36,7 +36,7 @@ const dialogError = ref('')
 const states = { active: '有效', expired: '已过期', revoked: '已吊销' }
 
 function scope(id: string | null) {
-  if (!id) return '全部项目'
+  if (!id) return auth.isCloud ? '此账号的全部项目' : '全部项目'
   return projects.value.find(project => project.id === id)?.name || id
 }
 
