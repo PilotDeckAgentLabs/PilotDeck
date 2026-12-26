@@ -103,7 +103,7 @@ sudo ./setup_auto_backup.sh   # Optional systemd timer for daily consistent SQLi
 
 ## Jenkins CI/CD
 
-[The Jenkinsfile](Jenkinsfile) orchestrates the same checks and packaging as `python3 scripts/ci.py all`. Use Python 3.10+, Node 22.x and npm 11+. CI archives a revision-stamped release and its SHA-256 checksum. Production deployment requires an explicit `DEPLOY` selection on main and approval. See the [Jenkins setup and recovery guide](scripts/README.md).
+[The Jenkinsfile](Jenkinsfile) orchestrates the same checks and packaging as `python3 scripts/ci.py all`. Run `scripts\ci.cmd all` on Windows or `bash scripts/ci.sh all` in Bash. Both stop after local archive verification. Use Python 3.10+, Node 22.x and npm 11+. CI archives a revision-stamped release and its SHA-256 checksum. Production deployment requires an explicit `DEPLOY` selection on main and approval. See the [Jenkins setup and recovery guide](scripts/README.md).
 
 ## Documentation Map
 

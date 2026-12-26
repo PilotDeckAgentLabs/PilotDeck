@@ -238,6 +238,8 @@ def run():
         os.environ.pop("PILOTDECK_TOKEN", None)
         cfg = Config()
         cfg.DB_FILE = str(Path(temp) / "demo.db")
+        if dist := os.environ.get("PILOTDECK_UI_DIST"):
+            cfg.STATIC_FOLDER = cfg.FRONTEND_DIST_DIR = dist
         app = create_app(cfg)
         server = make_server("127.0.0.1", 0, app)
         Thread(target=server.serve_forever, daemon=True).start()

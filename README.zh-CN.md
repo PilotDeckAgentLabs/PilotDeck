@@ -102,7 +102,7 @@ Windows 环境也可直接运行 `.\start_server.ps1` 或 `start_server.bat`；L
 
 ## Jenkins 构建与发布
 
-[Jenkinsfile](Jenkinsfile) 编排阶段，具体命令由 [scripts/](scripts/README.md) 维护。使用 Python 3.10+、Node.js 22.x、npm 11+ 和 Bash，在仓库根目录执行 `python3 scripts/ci.py all` 即可完成本地检查、构建和打包。默认不发布。生产部署仅向 main 开放，需勾选 `DEPLOY` 并确认。部署端使用独立的 systemd 版本目录，原有手动更新入口继续保留。
+[Jenkinsfile](Jenkinsfile) 编排阶段，具体命令由 [scripts/](scripts/README.md) 维护。使用 Python 3.10+、Node.js 22.x、npm 11+ 和 Bash，在仓库根目录执行 `scripts\ci.cmd all`（Windows）或 `bash scripts/ci.sh all`（Bash）即可完成本地检查、构建、打包与制品验证。也可以用 `python3 scripts/ci.py <阶段名>` 单步执行。默认不发布。生产部署仅向 main 开放，需勾选 `DEPLOY` 并确认。部署端使用独立的 systemd 版本目录，原有手动更新入口继续保留。
 
 ## 文档导航与关联生态
 

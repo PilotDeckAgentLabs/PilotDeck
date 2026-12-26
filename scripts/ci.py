@@ -1,4 +1,4 @@
-"""PilotDeck CI stages. Run from a Git checkout with Python 3.10+."""
+"""Local and Jenkins CI stages. No CI command connects to a deployment host."""
 
 import argparse
 from contextlib import closing
@@ -9,15 +9,43 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-import tarfile
 from tempfile import TemporaryDirectory
+
+if __package__:
+    from . import release_archive
+else:
+    import release_archive
+
 
 ROOT = Path(__file__).resolve().parents[1]
 CI = ROOT / ".ci"
 ARTIFACTS = CI / "artifacts"
-PYTHON = CI / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 ARCHIVE = "pilotdeck.tar.gz"
-BASH = shutil.which("bash") or "bash"
+WEB = CI / "frontend.tar.gz"
+PYTHON = CI / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+INPUTS = (
+    "frontend",
+    "pilotdeck-skill",
+    "scripts",
+    "Jenkinsfile",
+    ".nvmrc",
+    "server/main.py",
+    "server/mypm",
+    "requirements.txt",
+    "LICENSE",
+)
+
+
+def find_bash():
+    # On Windows the first bash.exe may be a WSL launcher without a distribution.
+    if os.name == "nt" and (git_exe := shutil.which("git")):
+        git_bash = Path(git_exe).resolve().parents[1] / "usr/bin/bash.exe"
+        if git_bash.is_file():
+            return str(git_bash)
+    return shutil.which("bash") or "bash"
+
+
+BASH = find_bash()
 
 
 def run(*args, cwd=ROOT, env=None):
@@ -25,24 +53,14 @@ def run(*args, cwd=ROOT, env=None):
 
 
 def git(*args):
-    return subprocess.check_output(["git", *args], cwd=ROOT).decode().strip()
+    return subprocess.check_output(["git", *args], cwd=ROOT).decode().rstrip("\n")
 
 
 def revision():
     commit = git("rev-parse", "--verify", "HEAD")
     if os.environ.get("GIT_COMMIT", commit) != commit:
         raise SystemExit("Jenkins checkout no longer matches HEAD")
-    inputs = (
-        "frontend",
-        "pilotdeck-skill",
-        "scripts",
-        "Jenkinsfile",
-        "server/main.py",
-        "server/mypm",
-        "requirements.txt",
-        "LICENSE",
-    )
-    if git("status", "--porcelain", "--", *inputs):
+    if git("status", "--porcelain", "--", *INPUTS):
         if os.environ.get("GIT_COMMIT"):
             raise SystemExit("Modified release inputs in Jenkins checkout")
         print(
@@ -52,27 +70,36 @@ def revision():
     return commit
 
 
-def prepare():
+def node_tools():
+    expected = (ROOT / ".nvmrc").read_text().strip()
+    npm = shutil.which("npm")
+    if not npm or not shutil.which("node"):
+        raise SystemExit("Install Node.js and npm first")
+    actual = subprocess.check_output(
+        ["node", "-p", "process.versions.node"], text=True
+    ).strip()
+    version = subprocess.check_output([npm, "--version"], text=True).strip()
+    if actual.split(".")[0] != expected or int(version.split(".")[0]) < 11:
+        raise SystemExit(
+            f"Need Node {expected}.x and npm 11+, found {actual} / {version}"
+        )
+    print(f"Node {actual}, npm {version}", flush=True)
+    return npm
+
+
+def preflight():
     if sys.version_info < (3, 10) or sqlite3.sqlite_version_info < (3, 31):
         raise SystemExit("Python 3.10+ and SQLite 3.31+ with JSON support required")
     with closing(sqlite3.connect(":memory:")) as db:
         db.execute("SELECT json_valid('{}')")
-    expected = (ROOT / ".nvmrc").read_text().strip()
-    actual = subprocess.check_output(
-        ["node", "-p", "process.versions.node"], text=True
-    ).strip()
-    npm = shutil.which("npm")
-    if not npm:
-        raise SystemExit("npm is required")
-    npm_version = subprocess.check_output([npm, "--version"], text=True).strip()
-    if actual.split(".")[0] != expected or int(npm_version.split(".")[0]) < 11:
-        raise SystemExit(
-            f"Need Node {expected}.x and npm 11+, found {actual} / {npm_version}"
-        )
+    run(BASH, "-c", "exit 0")
+    node_tools()
     print(
-        f"Building {revision()} with Node {actual}, npm {npm_version}, Python {sys.version.split()[0]}",
-        flush=True,
+        f"Revision {revision()}, Python {sys.version.split()[0]}, SQLite {sqlite3.sqlite_version}"
     )
+
+
+def dependencies():
     run(sys.executable, "-m", "venv", CI / "venv")
     run(
         PYTHON,
@@ -88,22 +115,20 @@ def prepare():
     run(PYTHON, "-m", "pip", "check")
 
 
-def test():
+def lint():
     run(
         PYTHON,
         "-m",
         "ruff",
         "check",
         "server/mypm",
-        "scripts/ci.py",
-        "scripts/check_release.py",
-        "scripts/test_ci.py",
-        "scripts/smoke_test_api.py",
-        "scripts/test_tasks.py",
-        "scripts/test_access.py",
-        "scripts/test_skill.py",
         "pilotdeck-skill/scripts",
+        "scripts/ci.py",
+        "scripts/release_archive.py",
+        "scripts/check_release.py",
+        "scripts/smoke_test_api.py",
         "scripts/smoke_tasks_ui.py",
+        *sorted(ROOT.glob("scripts/test_*.py")),
     )
     run(
         PYTHON,
@@ -114,39 +139,61 @@ def test():
         "--ignore-missing-imports",
         "server/mypm",
     )
-    for script in ("scripts/publish.sh", "scripts/deploy.sh"):
-        run(BASH, "-n", script)
+    for script in sorted(ROOT.glob("scripts/*.sh")):
+        run(BASH, "-n", script.relative_to(ROOT).as_posix())
+
+
+def isolated_env(temp):
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("PM_", "PILOTDECK_"))
+    }
+    env.update(PM_DB_FILE=str(Path(temp) / "test.db"), PYTHONUTF8="1")
+    return env
+
+
+def unit():
     with TemporaryDirectory(dir=CI) as temp:
-        env = os.environ.copy()
-        for key in list(env):
-            if key.startswith(("PM_", "PILOTDECK_")):
-                del env[key]
-        env["PM_DB_FILE"] = str(Path(temp) / "test.db")
+        modules = [
+            "scripts." + path.stem for path in sorted(ROOT.glob("scripts/test_*.py"))
+        ]
         run(
             PYTHON,
             "-B",
             "-m",
             "unittest",
             "-v",
-            "scripts.test_tasks",
-            "scripts.test_access",
-            "scripts.test_skill",
+            *modules,
             "scripts.smoke_test_api",
-            "scripts.test_ci",
-            env=env,
+            env=isolated_env(temp),
         )
 
 
-def copy_tracked(destination, *paths, suffix=None):
+def tracked(*paths, suffix=None):
     for name in git("ls-files", "-z", "--", *paths).split("\0"):
         if not name or (suffix and not name.endswith(suffix)):
             continue
         source = ROOT / name
         if source.is_symlink() or not source.resolve().is_relative_to(ROOT):
             raise SystemExit(f"Unexpected link in build inputs: {name}")
+        yield name, source
+
+
+def copy_tracked(destination, *paths, suffix=None):
+    for name, source in tracked(*paths, suffix=suffix):
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
+
+
+def web_revision(commit):
+    # Two local edits may share HEAD-dirty. Bind the compiled assets to the actual files.
+    digest = hashlib.sha256(commit.encode("ascii"))
+    for name, path in tracked("frontend", ".nvmrc"):
+        digest.update(name.encode("utf-8") + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
 
 
 def verify_dist(dist):
@@ -156,18 +203,38 @@ def verify_dist(dist):
         raise SystemExit("Missing frontend entry point or JavaScript assets")
 
 
-def build():
-    commit = revision()
+def frontend():
+    npm = node_tools()
+    source_id = web_revision(revision())
     with TemporaryDirectory(dir=CI) as temp:
         work = Path(temp)
-        frontend = work / "frontend"
-        # Isolate npm ci from developer node_modules and ignored .env files.
+        web = work / "frontend"
         copy_tracked(work, "frontend")
-        npm = shutil.which("npm")
-        run(npm, "ci", "--include=dev", "--no-audit", "--no-fund", cwd=frontend)
-        run(npm, "run", "build", cwd=frontend)
-        verify_dist(frontend / "dist")
-        release = work / "release"
+        run(npm, "ci", "--include=dev", "--no-audit", "--no-fund", cwd=web)
+        run(npm, "run", "build", cwd=web)
+        verify_dist(web / "dist")
+        if web_revision(revision()) != source_id:
+            raise SystemExit("Frontend inputs changed during compilation")
+        stage = work / "stage"
+        (stage / "frontend").mkdir(parents=True)
+        (web / "dist").rename(stage / "frontend/dist")
+        (stage / "REVISION").write_text(source_id + "\n", encoding="ascii")
+        release_archive.pack(stage, WEB)
+
+
+def package(release, output):
+    release_archive.pack(release, output / ARCHIVE)
+
+
+def assemble():
+    commit = revision()
+    with TemporaryDirectory(dir=CI) as temp:
+        release = Path(temp) / "release"
+        web = Path(temp) / "compiled"
+        release_archive.verify(WEB, web_revision(commit), web)
+        verify_dist(web / "frontend/dist")
+        (release / "frontend").mkdir(parents=True)
+        (web / "frontend/dist").rename(release / "frontend/dist")
         copy_tracked(
             release,
             "server/main.py",
@@ -177,37 +244,107 @@ def build():
         )
         copy_tracked(release, "pilotdeck-skill", suffix=(".md", ".py"))
         copy_tracked(release, "requirements.txt", "LICENSE")
-        shutil.copytree(frontend / "dist", release / "frontend/dist", symlinks=True)
         (release / "REVISION").write_text(commit + "\n", encoding="ascii")
-        run(PYTHON, "-I", "-B", "scripts/check_release.py", release)
         if revision() != commit:
-            raise SystemExit("Checkout changed during build")
+            raise SystemExit("Checkout changed during assembly")
         package(release, ARTIFACTS)
 
 
-def package(release, output):
-    output.mkdir(parents=True, exist_ok=True)
-    archive = output / ARCHIVE
-    with tarfile.open(archive, "w:gz") as bundle:
-        for path in sorted(release.rglob("*")):
-            if path.is_symlink():
-                raise SystemExit(f"Unexpected link: {path.name}")
-            if path.is_file():
-                bundle.add(
-                    path, arcname=path.relative_to(release).as_posix(), recursive=False
-                )
-    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    (output / (ARCHIVE + ".sha256")).write_bytes(
-        f"{digest}  {ARCHIVE}\n".encode("ascii")
+def verify():
+    with TemporaryDirectory(dir=CI) as temp:
+        release = Path(temp) / "release"
+        release_archive.verify(
+            ARTIFACTS / ARCHIVE,
+            revision(),
+            release,
+            required=release_archive.RELEASE_FILES,
+        )
+        verify_dist(release / "frontend/dist")
+        run(
+            PYTHON,
+            "-I",
+            "-B",
+            "scripts/check_release.py",
+            release,
+            env=isolated_env(temp),
+        )
+
+
+def ui():
+    with TemporaryDirectory(dir=CI) as temp:
+        release = Path(temp) / "release"
+        release_archive.verify(
+            ARTIFACTS / ARCHIVE,
+            revision(),
+            release,
+            required=release_archive.RELEASE_FILES,
+        )
+        env = isolated_env(temp)
+        env["PILOTDECK_UI_DIST"] = str(release / "frontend/dist")
+        # Playwright and Edge are optional and stay outside the CI virtual environment.
+        local = (
+            ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        )
+        browser_python = os.environ.get("PILOTDECK_UI_PYTHON") or (
+            local if local.is_file() else sys.executable
+        )
+        run(browser_python, "-B", "-m", "scripts.smoke_tasks_ui", env=env)
+
+
+def publish_check():
+    env = os.environ.copy()
+    for key in list(env):
+        if key.startswith("PILOTDECK_SSH_"):
+            del env[key]
+    if os.name == "nt":
+        env["PATH"] = str(Path(BASH).parent) + os.pathsep + env["PATH"]
+    run(BASH, "scripts/publish.sh", "--check", env=env)
+
+
+STAGES = {
+    "preflight": preflight,
+    "deps": dependencies,
+    "lint": lint,
+    "unit": unit,
+    "frontend": frontend,
+    "package": assemble,
+    "verify": verify,
+    "ui": ui,
+    "publish-check": publish_check,
+}
+GROUPS = {
+    "prepare": ("preflight", "deps"),
+    "test": ("lint", "unit"),
+    "build": ("frontend", "package", "verify"),
+}
+GROUPS["all"] = GROUPS["prepare"] + GROUPS["test"] + GROUPS["build"]
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, epilog="all = prepare + test + build. ui is optional."
     )
-    print(f"{ARCHIVE} SHA256 {digest}")
+    parser.add_argument("stage", choices=[*STAGES, *GROUPS])
+    name = parser.parse_args().stage
+    CI.mkdir(exist_ok=True)
+    # A local Windows toolchain can coexist with a different system Node version.
+    tools = CI / "pd-toolchain/node_modules"
+    node = tools / "node-win-x64/bin"
+    if os.name == "nt" and (node / "node.exe").is_file():
+        os.environ["PATH"] = os.pathsep.join(
+            [str(node), str(tools / ".bin"), os.environ["PATH"]]
+        )
+    for stage in GROUPS.get(name, (name,)):
+        print(f"\n=== PilotDeck: {stage} ===", flush=True)
+        if stage in ("lint", "unit", "verify") and not PYTHON.is_file():
+            raise SystemExit("Missing CI virtual environment. Run prepare first.")
+        STAGES[stage]()
 
 
 if __name__ == "__main__":
-    stages = {"prepare": prepare, "test": test, "build": build}
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=[*stages, "all"])
-    stage = parser.parse_args().stage
-    for name, action in stages.items():
-        if stage in ("all", name):
-            action()
+    try:
+        main()
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(exc.returncode) from None
+    except OSError as exc:
+        raise SystemExit(str(exc)) from None

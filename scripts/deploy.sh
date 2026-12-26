@@ -7,12 +7,13 @@ revision=${1:?Expected a Git revision}
 root=${PILOTDECK_HOME:-/opt/pilotdeck}
 unit=pilotdeck.service
 port=${PILOTDECK_HEALTH_PORT:-8689}
-[[ "$root" == /* && "$root" != / && "$port" =~ ^[0-9]+$ ]] || exit 2
-(cd .ci/artifacts && sha256sum -c pilotdeck.tar.gz.sha256)
-[[ "$(tar -xOf .ci/artifacts/pilotdeck.tar.gz REVISION)" == "$revision" ]] || {
-    echo "Archive is not the approved revision" >&2
-    exit 1
-}
+[[ "$root" == /* && "$root" != / && "$port" =~ ^[0-9]{1,5}$ ]] || exit 2
+(( 10#$port >= 1 && 10#$port <= 65535 )) || exit 2
+case "$(uname -s)" in
+    MINGW*|MSYS*) python=python ;;
+    *) python=python3 ;;
+esac
+"$python" -I -B scripts/release_archive.py "$revision"
 [[ "$(systemctl show -p WorkingDirectory --value "$unit")" == "$root/current" ]] || {
     echo "Configure $unit to use $root/current first" >&2
     exit 1
@@ -31,7 +32,7 @@ if [[ -L "$current" ]]; then
     [[ "$previous" == "$root/releases/"* ]] || { echo "Unmanaged current release" >&2; exit 1; }
 fi
 release=$(mktemp -d "$root/releases/$revision.XXXXXXXX")
-tar -xzf .ci/artifacts/pilotdeck.tar.gz -C "$release"
+python3 -I -B scripts/release_archive.py "$revision" --extract "$release"
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else "Python 3.10+ required")'
 python3 -m venv "$release/.venv"
 python="$release/.venv/bin/python"
@@ -59,10 +60,7 @@ ln -s "$release" "$release.activate"
 mv -Tf "$release.activate" "$current"
 if sudo -n systemctl restart "$unit"; then
     for attempt in {1..20}; do
-        if systemctl is-active --quiet "$unit" &&
-            curl --fail --silent --max-time 3 "http://127.0.0.1:$port/api/health" |
-            "$python" -c 'import json,sys; sys.exit(json.load(sys.stdin).get("status") != "healthy")' 2>/dev/null; then
-            echo "Healthy: $revision"
+        if bash scripts/health.sh "$revision"; then
             exit 0
         fi
         sleep 2
