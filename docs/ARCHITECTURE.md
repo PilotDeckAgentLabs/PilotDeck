@@ -16,7 +16,7 @@ This document provides a high-level system architecture overview for all develop
 
 PilotDeck tracks work as independently reviewable tasks. A project provides long-lived context and a route to an external execution session. The default `/tasks` queue and the project-specific queue opened from `/projects` share one source of truth.
 
-1. The supervisor registers a goal, provenance and acceptance criteria. An owner resolves uncertain project assignments.
+1. The supervisor registers a goal, provenance and acceptance criteria. An owner resolves uncertain project assignments. The owner can also send a clarification for supervisor review or mark an existing task complete with an explanation, even if the project is unknown. Both paths preserve the decision history without approving any pending action.
 2. The host hands work to the project session. The session claims the task and reports progress, milestones, approval requests and delivery. Recording an action does not start or stop a process.
 3. The owner resolves approval requests. Reviewers verify delivery and publish versioned task reports. Follow-up tasks link to completed work in the same project.
 

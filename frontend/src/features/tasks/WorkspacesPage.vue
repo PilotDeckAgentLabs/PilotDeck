@@ -21,7 +21,7 @@ const filter = ref('')
 const queueLabels: Record<string, string> = {
   mappingChanged: '映射已变化', route: '待定项目', investigate: '待核实', ready: '可委派', notify: '通知待核实',
   resume: '审批后待恢复', awaitClaim: '已通知待领取', running: '执行中', stale: '超时待跟进',
-  approval: '待审批', paused: '已暂停', review: '待验收', done: '已完成',
+  clarification: '待核对说明', approval: '待审批', paused: '已暂停', review: '待验收', done: '已完成',
 }
 const statusLabels = { confirmed: '已确认', candidate: '候选', inactive: '已停用' }
 const mappings = computed(() => snapshot.value?.workspaces || [])
@@ -92,7 +92,7 @@ onMounted(refresh)
       <section v-if="filter" class="panel desk queue">
         <div class="row"><h3>{{ queueLabels[filter] }}</h3><span class="space"></span><button @click="filter=''">返回目录</button></div>
         <RouterLink v-for="t in filtered" :key="t.id" class="attention" :to="{ path:'/tasks', query:{ task:t.id } }">
-          <b>{{ priorities[t.priority] }}</b><span>{{ t.title }}<small>{{ mappings.find(p => p.projectId===t.projectId)?.name || '待定项目' }} · {{ t.agent || '未委派' }}　{{ t.next || t.lastDetail }}</small></span>→
+          <b>{{ priorities[t.priority] }}</b><span>{{ t.title }}<small>{{ mappings.find(p => p.projectId===t.projectId)?.name || (t.state==='done' ? '未关联项目' : '待定项目') }} · {{ t.agent || '未委派' }}　{{ t.lastAction==='clarify' ? t.lastDetail : t.next || t.lastDetail }}</small></span>→
         </RouterLink>
         <p v-if="!filtered.length" class="empty">此队列暂无任务</p>
       </section>

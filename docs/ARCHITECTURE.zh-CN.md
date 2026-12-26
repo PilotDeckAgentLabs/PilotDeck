@@ -17,6 +17,8 @@ PilotDeck 以任务为执行和验收单位。管理员登录后默认进入跨�
                          └→ 已暂停 → 重新委派
 ```
 
+Owner 可在待定项目、待审批、暂停或待验收时补充说明。clarify 将任务交给主管核对，保留原阶段及申请。主管 respond 后原事项重新进入对应队列。Owner 也可选择 complete 直接结项，生成报告，允许不关联项目。两条路径均不授权执行原申请。
+
 驳回、召回和退回验收均进入暂停。完整转换以 [workflow.py](../server/mypm/tasks/workflow.py) 为准。详情返回当前角色的 `availableActions`，服务端对每次写入重新校验权限、阶段、任务版本和适用的会话或审批编号。版本冲突返回 HTTP 409，客户端应重新读取任务。
 
 ## 目录结构
@@ -52,6 +54,7 @@ scripts/                                  备份工具、接口与浏览器测�
 
 - 看板通过 `GET /api/tasks/board` 在同一读事务获取任务摘要和项目选项，可按 `projectId` 和 `state` 筛选。可见页面每 20 秒刷新一次。选中任务首次打开或版本变化时才加载详情、证据和报告。Skill 继续使用 `/api/tasks`。
 - 每次写入在一个事务内更新 `tasks` 快照，并在 `task_events` 追加相同版本的事件。任务使用整数 `version` 做并发检查，项目继续使用 `ifUpdatedAt`。
+- v9 允许 Owner 明确完成未归属任务，审批视图单独记录 complete。v8 保存项目工作空间版本。
 - v7 引入 `agent_tokens` 与 `agent_token_audit`。任务历史中的 `tokenId`、`tokenName` 来自服务端身份。委派可绑定 `workerTokenId`，详见[接口权限](../server/docs/API_REFERENCE.md)。
 - v6 在 v5 JSON 上生成虚拟列，建立队列、父任务、审批和报告索引。`task_approvals` 和 `task_reports` 是从事件派生的只读视图。升级前按[数据库指南](../server/docs/DATABASE.md)备份，使用支持 JSON 函数的 SQLite 3.31 或以上版本。
 

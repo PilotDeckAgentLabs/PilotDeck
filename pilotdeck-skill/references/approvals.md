@@ -2,6 +2,20 @@
 
 主管用 `python scripts/pilotdeck.py approvals` 查看待审列表，可加 `--project PROJECT_ID`。每项返回任务 ID、标题、项目 ID、请求 ID、类型、请求内容、恢复条件和发起时间。`python scripts/pilotdeck.py get TASK_ID` 查询完整上下文和历史决定。归属待确认的任务另在 `tasks` 中查看 `unrouted` 状态。
 
+## Owner 补充说明
+
+待确认项目、待审批、暂停和待验收均可由 Owner 在任务详情选择「补充说明」。填写事实、更正或处理要求，勿包含凭据。
+
+- 「交给主管核对」保留任务阶段及原审批。主管先处理 `round` 的 `queues.clarification`，用 `get TASK_ID` 查看全部说明、版本及原请求。审批清单的 `ownerNote` 只显示待核对的最新说明。说明不会授权登录、发布或继续执行。
+- 主管核对实际情况，在已有授权范围内处理，使用 `act TASK_ID` 提交 `respond`，说明处理结果、依据或还需确认的事项。使用最新版本，存在 pending 时必须带其 id。回复后原事项回到对应队列。重复说明和回复都保留在历史中。
+- 「标记为已完成」由 Owner 直接结项，允许无项目、无委派，保留原说明和已有的待验收交付。原审批以 `complete` 关闭，不得据此执行申请中的操作。主管核对结项报告，避免重复委派。只有获得独立授权才能改动源清单或停止外部会话。
+
+```json
+{"action":"respond","version":5,"approvalId":"REQUEST_ID","detail":"已核对本次请求，仅需查看现有报表，未执行发布。"}
+```
+
+## 发起审批
+
 执行方遇到人工操作时，核对任务当前版本。将以下对象作为 `act TASK_ID --worker --project PROJECT_ID --session THREAD` 的 UTF-8 标准输入。详细写明请求范围、风险、恢复条件。版本示例需按实际更新。
 
 ```json

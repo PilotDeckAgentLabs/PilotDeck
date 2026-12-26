@@ -301,7 +301,11 @@ def _v4_add_users_table(conn: sqlite3.Connection) -> None:
 
 @migration
 def _v5_tasks(conn: sqlite3.Connection) -> None:
-    conn.executescript("""
+    _create_task_tables(conn)
+
+
+def _create_task_tables(conn: sqlite3.Connection) -> None:
+    conn.execute("""
         CREATE TABLE IF NOT EXISTS tasks (
             id TEXT PRIMARY KEY,
             project_id TEXT REFERENCES projects(id) ON DELETE RESTRICT,
@@ -309,7 +313,9 @@ def _v5_tasks(conn: sqlite3.Connection) -> None:
             session_id TEXT,
             payload_json TEXT NOT NULL
         );
-        CREATE INDEX IF NOT EXISTS task_inbox ON tasks(project_id, session_id);
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS task_inbox ON tasks(project_id, session_id)")
+    conn.execute("""
         CREATE TABLE IF NOT EXISTS task_events (
             task_id TEXT NOT NULL REFERENCES tasks(id),
             version INTEGER NOT NULL,
@@ -334,6 +340,15 @@ def _v6_task_projections(conn: sqlite3.Connection) -> None:
     if sqlite3.sqlite_version_info < (3, 31, 0):
         raise RuntimeError("PilotDeck requires SQLite 3.31+ with JSON functions")
     conn.execute("SELECT json_valid('{}')")
+    _task_projections(conn, owner_completion=False)
+
+
+def _task_projections(conn: sqlite3.Connection, *, owner_completion: bool) -> None:
+    project_check = "(state='unrouted')=(project_id IS NULL)"
+    decisions = "'approve','deny'"
+    if owner_completion:
+        project_check += " OR (state='done' AND json_extract(payload_json,'$.ownerCompleted') IS 1)"
+        decisions += ",'complete'"
     columns = {
         "tasks": {
             "state": "TEXT AS (json_extract(payload_json,'$.state')) NOT NULL",
@@ -342,9 +357,9 @@ def _v6_task_projections(conn: sqlite3.Connection) -> None:
             "updated_at": "TEXT AS (json_extract(payload_json,'$.updatedAt')) NOT NULL",
             "version": "INTEGER AS (json_extract(payload_json,'$.version')) NOT NULL CHECK(version>0)",
             "parent_id": "TEXT AS (nullif(json_extract(payload_json,'$.parentId'),'')) REFERENCES tasks(id)",
-            "pending_id": """TEXT AS (json_extract(payload_json,'$.pending.id'))
+            "pending_id": f"""TEXT AS (json_extract(payload_json,'$.pending.id'))
                 CHECK ((state='waiting')=(pending_id IS NOT NULL))
-                CHECK ((state='unrouted')=(project_id IS NULL))""",
+                CHECK ({project_check})""",
         },
         "task_events": {
             "action": "TEXT AS (json_extract(payload_json,'$.action')) NOT NULL",
@@ -359,17 +374,17 @@ def _v6_task_projections(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX task_queue ON tasks(state, priority, created_at)")
     conn.execute("CREATE INDEX task_followups ON tasks(parent_id) WHERE parent_id IS NOT NULL")
     conn.execute("CREATE UNIQUE INDEX task_pending ON tasks(pending_id) WHERE pending_id IS NOT NULL")
-    conn.execute("""CREATE UNIQUE INDEX task_decision ON task_events(task_id, approval_id)
-                    WHERE action IN ('approve','deny')""")
+    conn.execute(f"""CREATE UNIQUE INDEX task_decision ON task_events(task_id, approval_id)
+                    WHERE action IN ({decisions})""")
     conn.execute("""CREATE UNIQUE INDEX task_report_revision ON task_events(task_id, report_version)
                     WHERE report_version IS NOT NULL""")
-    conn.execute("""CREATE VIEW task_approvals AS
+    conn.execute(f"""CREATE VIEW task_approvals AS
         SELECT r.task_id, r.approval_id, r.occurred_at AS requested_at,
                json_extract(r.payload_json,'$.approval.kind') AS kind,
                d.action AS decision, d.occurred_at AS decided_at
         FROM task_events r LEFT JOIN task_events d
           ON r.task_id=d.task_id AND r.approval_id=d.approval_id
-          AND d.action IN ('approve','deny')
+          AND d.action IN ({decisions})
         WHERE r.action='request'""")
     conn.execute("""CREATE VIEW task_reports AS
         SELECT task_id, report_version, occurred_at, json_extract(payload_json,'$.report') AS report
@@ -429,3 +444,31 @@ def _v8_project_workspaces(conn: sqlite3.Connection) -> None:
             payload_json TEXT NOT NULL,
             PRIMARY KEY(project_id, version)
         )""")
+
+
+@migration
+def _v9_owner_completion(conn: sqlite3.Connection) -> None:
+    """Allow an Owner to close an unassigned task without inventing a project."""
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    if get_user_version(conn) >= 9:
+        return
+    # SQLite 3.31 cannot replace a CHECK in place. Keep both tables and their
+    # foreign keys together, preserving raw JSON and FIFO order.
+    for view in ("task_reports", "task_approvals"):
+        conn.execute(f"DROP VIEW {view}")
+    for index in ("task_inbox", "task_queue", "task_followups", "task_pending",
+                  "task_decision", "task_report_revision"):
+        conn.execute(f"DROP INDEX {index}")
+    conn.execute("ALTER TABLE task_events RENAME TO task_events_v8")
+    conn.execute("ALTER TABLE tasks RENAME TO tasks_v8")
+    _create_task_tables(conn)
+    conn.execute("""INSERT INTO tasks SELECT id,project_id,source_key,session_id,payload_json
+                    FROM tasks_v8 ORDER BY rowid""")
+    conn.execute("""INSERT INTO task_events SELECT task_id,version,payload_json
+                    FROM task_events_v8 ORDER BY rowid""")
+    _task_projections(conn, owner_completion=True)
+    conn.execute("DROP TABLE task_events_v8")
+    conn.execute("DROP TABLE tasks_v8")
+    if conn.execute("PRAGMA foreign_key_check").fetchone():
+        raise RuntimeError("Task migration left a broken reference")

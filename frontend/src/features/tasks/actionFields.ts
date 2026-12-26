@@ -12,6 +12,7 @@ export const labels: Record<TaskField, string> = {
 }
 
 export const fields: Record<TaskAction, TaskField[]> = {
+  clarify: ['detail'], respond: ['detail'], complete: ['detail'],
   assess: ['finding','observedSessionId','detail','artifact','effect','next'], sent: ['detail'],
   recover: ['detail','agent','sessionId','workspace','codexProjectId','work','result','artifact','verification','limits','value'],
   route: ['projectId'], assign: ['agent','sessionId','workerTokenId','workspace','codexProjectId','next'],
@@ -19,4 +20,13 @@ export const fields: Record<TaskAction, TaskField[]> = {
   pause: ['detail'], recall: ['detail'], request: ['kind','detail','artifact','resume'], approve: ['detail'], deny: ['detail'],
   deliver: ['work','result','artifact','verification','limits','value'],
   finalize: ['summary','checks','followup'], return: ['detail'], revise: ['summary','checks','followup','detail'],
+}
+
+export const requiredFields: Partial<Record<TaskAction, TaskField[]>> = {
+  assign: ['agent','sessionId'], assess: ['detail'], sent: ['detail'], deny: ['detail'],
+  step: ['detail'], milestone: ['detail'], request: ['kind','detail','resume'],
+  recall: ['detail'], pause: ['detail'], return: ['detail'],
+  deliver: ['work','result','artifact','verification'],
+  recover: ['detail','work','result','artifact','verification'],
+  finalize: ['summary','checks'], revise: ['summary','checks','detail'],
 }

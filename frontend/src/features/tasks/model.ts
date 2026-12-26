@@ -2,7 +2,7 @@ import type { Priority } from '../../api/priority'
 
 export type TaskState = 'unrouted' | 'todo' | 'assigned' | 'running' | 'waiting' | 'paused' | 'review' | 'done'
 export type TaskAction = 'assess' | 'sent' | 'recover' | 'route' | 'assign' | 'claim' | 'step' | 'milestone' | 'request' | 'pause'
-  | 'approve' | 'deny' | 'recall' | 'deliver' | 'return' | 'finalize' | 'revise'
+  | 'clarify' | 'respond' | 'complete' | 'approve' | 'deny' | 'recall' | 'deliver' | 'return' | 'finalize' | 'revise'
 export type TaskEventKind = 'create' | TaskAction
 export type TaskRole = 'worker' | 'supervisor' | 'owner'
 
@@ -48,7 +48,7 @@ export interface TaskBoard {
 
 export interface Approval {
   id: string; kind: string; detail: string; resume: string; requestedAt: string
-  reason?: string; decision?: 'approve' | 'deny'; decidedAt?: string
+  reason?: string; decision?: 'approve' | 'deny' | 'complete'; decidedAt?: string
 }
 export interface Delivery {
   work: string; result: string; artifact: string; verification: string; value: string; limits: string
@@ -65,7 +65,7 @@ export interface TaskEvent {
   previewPng?: string | null; approval?: Approval; delivery?: Delivery; report?: Report; workspace?: string; codexProjectId?: string
 }
 export interface TaskSnapshot extends TaskIdentity {
-  recovered?: boolean; workspaceVersion?: number
+  ownerCompleted?: boolean; recovered?: boolean; workspaceVersion?: number
   workerTokenId?: string
   parentId: string; acceptance: string; source: string; sourceKey: string
   candidates: string; codexProjectId: string; workspace: string

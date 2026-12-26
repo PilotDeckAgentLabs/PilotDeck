@@ -1,4 +1,5 @@
 import { computed, ref, type Ref } from 'vue'
+import { needsOwner } from './presentation'
 import type { TaskState, TaskSummary } from './model'
 
 type TaskSort = 'smart' | 'priority' | 'new' | 'old' | 'updated'
@@ -9,7 +10,7 @@ const smartStateOrder: TaskState[] = [
 
 function matchesTab(task: TaskSummary, tab: string): boolean {
   switch (tab) {
-    case 'owner': return ['waiting', 'unrouted', 'paused', 'review'].includes(task.state)
+    case 'owner': return needsOwner(task)
     case 'queue': return Boolean(task.approvalKind)
     case 'active': return ['assigned', 'running', 'paused'].includes(task.state)
     case 'done': return task.state === 'done'
@@ -23,6 +24,7 @@ function compareTasks(left: TaskSummary, right: TaskSummary, sort: TaskSort): nu
     case 'old': return left.createdAt.localeCompare(right.createdAt)
     case 'updated': return right.updatedAt.localeCompare(left.updatedAt)
     case 'smart':
+      if (needsOwner(left) !== needsOwner(right)) return needsOwner(left) ? -1 : 1
       if (left.requestedAt && right.requestedAt) return left.requestedAt.localeCompare(right.requestedAt)
       return smartStateOrder.indexOf(left.state) - smartStateOrder.indexOf(right.state)
     default: return 0 // Preserve server priority and FIFO order for ties.
@@ -48,7 +50,7 @@ export function useTaskFilters(tasks: Ref<TaskSummary[]>, projectName: (id: stri
       if (!matchesTab(task, bucket.value) || (state.value && task.state !== state.value)) return false
       const fields = [
         task.title, task.id, task.area, task.goal, projectName(task.projectId),
-        task.agent, task.sessionId, task.observedSessionId, task.reportSummary,
+        task.agent, task.sessionId, task.observedSessionId, task.reportSummary, task.lastDetail,
       ]
       return fields.join(' ').toLowerCase().includes(query)
     })

@@ -17,6 +17,9 @@ TaskAction = Literal[
     "step",
     "milestone",
     "request",
+    "clarify",
+    "respond",
+    "complete",
     "approve",
     "deny",
     "pause",
@@ -44,7 +47,7 @@ class Approval(TypedDict):
 
 
 class ApprovalDecision(Approval):
-    decision: Literal["approve", "deny"]
+    decision: Literal["approve", "deny", "complete"]
     decidedAt: str
     reason: str
 
@@ -115,6 +118,7 @@ class Task(Assignment):
 class TaskSnapshot(Task, total=False):
     area: str
     sourceDigest: str
+    ownerCompleted: bool
     recovered: bool
     observedSessionId: str
     workspaceVersion: int

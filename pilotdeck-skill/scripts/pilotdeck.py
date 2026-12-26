@@ -162,6 +162,7 @@ def list_tasks(args, filters):
                 "title": t["title"],
                 "projectId": t["projectId"],
                 **t["pending"],
+                **({"ownerNote": t["lastDetail"]} if t["lastAction"] == "clarify" else {}),
             }
             for t in tasks
             if t["pending"]

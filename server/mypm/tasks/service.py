@@ -70,6 +70,7 @@ def supervisor_round(path: str, scope: str | None) -> dict:
         key: []
         for key in (
             "mappingChanged",
+            "clarification",
             "route",
             "investigate",
             "ready",
@@ -86,7 +87,9 @@ def supervisor_round(path: str, scope: str | None) -> dict:
     }
     for task in tasks:
         state = task["state"]
-        if state == "todo":
+        if task["lastAction"] == "clarify":
+            queue = "clarification"
+        elif state == "todo":
             queue = (
                 "investigate"
                 if task["finding"] in ("uncertain", "in_progress")
@@ -137,7 +140,7 @@ def read_task(
             "events": repo.history(db, task_id),
             "availableActions": [
                 a
-                for a in available_actions(task["state"], role)
+                for a in available_actions(task, role)
                 if not (
                     a == "assign"
                     and task.get("finding") in ("in_progress", "uncertain")
@@ -176,6 +179,8 @@ def mutate(
                 or body["version"] != task["version"]
             ):
                 raise TaskError("任务版本已变化，请重新读取", 409)
+            if action not in available_actions(task, role):
+                raise TaskError("当前阶段不允许此操作，请核对最新说明", 409)
             if action in ("assign", "recover"):
                 if body.get("projectId", task["projectId"]) != task["projectId"]:
                     raise TaskError("当前任务与所选项目不一致", 409)

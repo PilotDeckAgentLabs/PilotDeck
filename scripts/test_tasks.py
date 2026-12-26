@@ -291,11 +291,80 @@ class TaskTests(unittest.TestCase):
     def test_available_actions_match_role_and_current_version(self):
         self.start()
         self.act("request", kind="登录", detail="核对平台", resume="确认结果")
-        self.assertEqual(self.owner.get(self.path).json["data"]["availableActions"], ["approve", "deny"])
+        self.assertEqual(self.owner.get(self.path).json["data"]["availableActions"], ["approve", "deny", "clarify", "complete"])
         self.assertEqual(self.lead.get(self.path).json["data"]["availableActions"], [])
         self.assertEqual(self.worker.get(self.path, query_string=self.assignment).json["data"]["availableActions"], [])
         self.act("approve", client=self.owner, approvalId=self.t["pending"]["id"])
         self.assertEqual(self.worker.get(self.path, query_string=self.assignment).json["data"]["availableActions"], ["claim"])
+
+    def test_owner_closes_unrouted_work_without_a_fictitious_assignment(self):
+        self.create(projectId=None, sourceKey="existing-publication")
+        note = "此前已上线，请将待办标记为完成。"
+        for action in ("clarify", "complete"):
+            for agent in (self.worker, self.lead):
+                self.act(action, 403, agent, detail=note)
+            self.act(action, 400, self.owner, detail="   ")
+        self.act("clarify", client=self.owner, detail=note)
+        self.assertEqual(self.t["state"], "unrouted")
+        self.act("assess", 409, self.lead, detail="检查", finding="open")
+        self.act("complete", 409, self.owner, version=1, detail=note)
+        self.act("complete", client=self.owner, detail=note)
+        self.assertEqual(self.t["state"], "done")
+        self.assertIsNone(self.t["projectId"])
+        self.assertEqual(self.t["sessionId"], "")
+        self.assertEqual(self.t["report"]["summary"], note)
+        self.assertEqual(self.t["report"]["artifact"], "")
+        self.assertEqual(self.t["sourceKey"], "existing-publication")
+        self.act("complete", 409, self.owner, detail=note)
+        self.act("revise", client=self.lead, detail="校对", summary=note, checks="依据原说明")
+        snapshot = self.lead.get("/api/tasks/round").json["data"]
+        self.assertEqual(snapshot["queues"]["done"], [self.t["id"]])
+        self.assertEqual(snapshot["queues"]["route"], [])
+        self.assertEqual(snapshot["queues"]["clarification"], [])
+        self.assertIsNone(snapshot["recommended"])
+        self.assertEqual(snapshot["tasks"][0]["reportVersion"], 2)
+
+    def test_owner_explanation_never_grants_approval(self):
+        self.start()
+        self.act("request", kind="登录", detail="请登录", resume="查收")
+        pending = self.t["pending"]
+        self.act("clarify", 409, self.owner, approvalId="wrong", detail="并未完成")
+        self.act("clarify", client=self.owner, approvalId=pending["id"], detail="并未完成，请先核对范围")
+        self.assertEqual(self.t["pending"], pending)
+        self.assertEqual(self.lead.get(self.path).json["data"]["availableActions"], ["respond"])
+        self.act("respond", 403, self.worker, approvalId=pending["id"], detail="自批")
+        self.act("respond", 409, self.lead, approvalId="other", detail="已核对")
+        self.act("respond", client=self.lead, approvalId=pending["id"], detail="已核对范围")
+        self.assertEqual(self.t["pending"], pending)
+        self.act("respond", 409, self.lead, approvalId=pending["id"], detail="重复")
+        self.act("claim", 409)
+        self.act("complete", 409, self.owner, detail="无需登录")
+        self.act("complete", client=self.owner, approvalId=pending["id"], detail="无需登录，已完成")
+        self.assertIsNone(self.t["pending"])
+        self.act("claim", 409)
+        events = self.owner.get(self.path).json["data"]["events"]
+        self.assertEqual(events[-1]["approval"]["decision"], "complete")
+        self.assertEqual(events[-1]["approval"]["id"], pending["id"])
+        self.assertEqual(events[-3]["actor"], "owner")
+        with closing(connect(self.cfg.DB_FILE)) as db:
+            self.assertEqual([r[0] for r in db.execute("SELECT decision FROM task_approvals")], ["complete"])
+
+    def test_owner_notes_before_assignment_on_pause_and_at_review(self):
+        self.create()
+        self.act("request", client=self.lead, kind="发布", detail="允许发布", resume="通知")
+        approval = self.t["pending"]["id"]
+        self.act("clarify", client=self.owner, approvalId=approval, detail="内容有误")
+        self.act("deny", client=self.owner, approvalId=approval, detail="暂缓")
+        self.act("clarify", client=self.owner, detail="先核实进度")
+        self.act("assign", 409, self.lead, agent="Writer")
+        self.act("respond", client=self.lead, detail="已核实")
+        self.act("assign", client=self.lead, agent="Writer")
+        self.act("claim")
+        self.act("deliver", **self.delivery)
+        self.act("clarify", client=self.owner, detail="已交付？")
+        self.act("finalize", 409, self.lead, summary="ok", checks="ok")
+        self.act("complete", client=self.owner, detail="已核对，完成")
+        self.assertEqual(self.t["report"]["artifact"], self.delivery["artifact"])
 
     def test_directory_crud_and_authenticated_timeline(self):
         for name in ("profiles", "capabilities"):
@@ -357,6 +426,37 @@ class TaskTests(unittest.TestCase):
                 session.update(user_id="human", role="admin")
             self.assertEqual(client.get("/api/tasks/" + before["id"]).json["data"], before)
             self.assertEqual(client.get(self.path).json["data"]["pending"], self.t["pending"])
+
+    def test_v8_upgrade_preserves_tasks_and_rolls_back_on_failure(self):
+        self.create(projectId=None, sourceKey="prior-work")
+        self.start()
+        self.act("request", kind="确认", detail="核实范围", resume="等待回报")
+        path = self.legacy_snapshot()
+        with closing(connect(path)) as db:
+            with db:
+                for version in range(6, 9):
+                    MIGRATIONS[version - 1](db)
+                    set_user_version(db, version)
+
+            def snapshot():
+                return [[r[0] for r in db.execute(f"SELECT payload_json FROM {table} ORDER BY rowid")]
+                        for table in ("tasks", "task_events")]
+
+            before = snapshot()
+            with patch("server.mypm.storage.sqlite_db._task_projections", side_effect=RuntimeError("fail")):
+                with self.assertRaisesRegex(RuntimeError, "fail"):
+                    migrate(db)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 8)
+            self.assertEqual(snapshot(), before)
+            self.assertEqual(db.execute("SELECT approval_id FROM task_approvals").fetchone()[0],
+                             self.t["pending"]["id"])
+            migrate(db)
+            self.assertEqual(snapshot(), before)
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
+            with self.assertRaises(sqlite3.IntegrityError), db:
+                db.execute("""UPDATE tasks SET payload_json=json_set(payload_json,'$.state','done')
+                              WHERE project_id IS NULL""")
 
     def test_restore_rejects_shifted_event_numbers(self):
         self.start()

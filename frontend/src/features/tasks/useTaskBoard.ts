@@ -14,6 +14,7 @@ export function useTaskBoard() {
   const selected = shallowRef<TaskDetail>()
   const clock = ref(Date.now())
   const error = ref('')
+  const loading = ref(true)
   const projects = computed(() => board.value.projects)
   const tasks = computed(() => board.value.tasks)
   const projectNamesById = computed(() => new Map(projects.value.map(project => [project.id, project.name])))
@@ -59,9 +60,12 @@ export function useTaskBoard() {
         auth.setUser(null)
         router.push('/login')
       }
+    } finally {
+      if (refreshId === generation) loading.value = false
     }
   }
   watch(project, () => {
+    loading.value = true
     selected.value = undefined
     board.value = { ...board.value, tasks: [] }
   })
@@ -71,5 +75,5 @@ export function useTaskBoard() {
     timer = window.setInterval(() => { if (!document.hidden) refresh() }, 20_000)
   })
   onUnmounted(() => { generation++; window.clearInterval(timer) })
-  return { project, projects, tasks, selected, name: projectName, needsFollowup, error, refresh, navigate, openTask, filterProject }
+  return { loading, project, projects, tasks, selected, name: projectName, needsFollowup, error, refresh, navigate, openTask, filterProject }
 }

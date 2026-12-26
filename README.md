@@ -52,7 +52,9 @@ A global supervisor can manage unrouted work. A scoped supervisor can only acces
 
 For administrators the console opens at `/tasks`. Browse `/projects` to open the same queue scoped to one project. The cross-project queue tracks ownership, handoffs, approval requests, milestones, delivery review and versioned reports. The [PilotDeck Skill](pilotdeck-skill/SKILL.md) scans Markdown checklists locally. Dispatch and execution remain with the host and project sessions.
 
-Back up the database before upgrading to [schema v7](server/docs/DATABASE.md). SQLite 3.31+ with JSON functions is required. Only the signed-in owner resolves ambiguous projects and approval requests. Set `PM_WEB_ORIGIN` to the public origin behind a reverse proxy. Reissue managed tokens after a console restore.
+For pending project decisions, approvals, paused tasks and delivery reviews, an owner can send a clarification to the supervisor or explicitly mark the task complete with a note. Direct completion records a report even without a project. Neither choice grants the requested permission or edits the source checklist.
+
+Back up the database before upgrading to [schema v9](server/docs/DATABASE.md). SQLite 3.31+ with JSON functions is required. Only the signed-in owner resolves ambiguous projects and approval requests. Set `PM_WEB_ORIGIN` to the public origin behind a reverse proxy. Reissue managed tokens after a console restore.
 
 ## Quick Start
 

@@ -6,7 +6,9 @@ PilotDeck uses an embedded SQLite database as the runtime source of truth.
 
 Use SQLite 3.31 or newer with JSON functions enabled. Verify the SQLite library linked to the Python interpreter that runs the server. Back up the live database using the snapshot procedure below before starting the upgraded server. Keep the original snapshot for rollback. An older server refuses a newer schema.
 
-Startup applies migrations through `PRAGMA user_version = 8`. Version 8 adds `project_workspaces` keyed by project and revision. An update appends a complete private mapping. Deleting an otherwise empty project removes its mapping history. Tasks retain their original assignment snapshots. Protect backups containing private paths and session IDs.
+Startup applies migrations through `PRAGMA user_version = 9`. Version 9 rebuilds the task and event tables in one transaction to allow projectless completion with an explicit ownerCompleted flag. Existing JSON and FIFO order are preserved. The approval view distinguishes complete from approve and deny. Allow space for both copies during migration.
+
+Version 8 adds `project_workspaces` keyed by project and revision. An update appends a complete private mapping. Deleting an otherwise empty project removes its mapping history. Tasks retain their original assignment snapshots. Protect backups containing private paths and session IDs.
 
 Version 7 adds `agent_tokens` and `agent_token_audit`. The database holds token digests, scope, expiration, revocation and usage metadata. Deleting a project revokes its scoped tokens. Web restore revokes every managed credential in the uploaded snapshot. Create replacement credentials and reassign affected workers after recovery. Direct filesystem restores bypass this step and can bring back previously revoked credentials. Keep the service isolated until these have been revoked. Legacy environment credentials are independent of the snapshot.
 

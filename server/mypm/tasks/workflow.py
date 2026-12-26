@@ -41,9 +41,16 @@ TRANSITIONS: dict[TaskState, dict[TaskAction, TaskState]] = {
     "review": {"finalize": "done", "return": "paused"},
     "done": {"revise": "done"},
 }
+# An explanation keeps the original decision open until the Owner resolves it.
+for state in ("unrouted", "waiting", "review", "paused"):
+    TRANSITIONS[state].update({"clarify": state, "respond": state, "complete": "done"})
+
 RECEIPTS = {"claim", "step", "milestone", "request", "pause", "deliver"}
-OWNER_ONLY = {"route", "approve", "deny"}
+OWNER_ONLY = {"route", "approve", "deny", "clarify", "complete"}
 DETAIL_REQUIRED = {
+    "clarify",
+    "respond",
+    "complete",
     "sent",
     "assess",
     "recover",
@@ -59,13 +66,18 @@ DETAIL_REQUIRED = {
 
 
 def permitted(action: str, role: Role) -> bool:
+    if action == "respond":
+        return role == "supervisor"
     if role == "worker":
         return action in RECEIPTS
     return role == "owner" or action not in OWNER_ONLY
 
 
-def available_actions(state: TaskState, role: Role) -> list[TaskAction]:
-    return [a for a in TRANSITIONS[state] if permitted(a, role)]
+def available_actions(task: TaskSnapshot, role: Role) -> list[TaskAction]:
+    actions = TRANSITIONS[task["state"]]
+    if role == "supervisor" and task["lastAction"] == "clarify":
+        return ["respond"]
+    return [a for a in actions if a != "respond" and permitted(a, role)]
 
 
 def check_assignment(task: TaskSnapshot, body) -> None:
@@ -126,7 +138,27 @@ def transition(
         check_assignment(task, body)
     detail = field(body, "detail", action in DETAIL_REQUIRED)
     event["detail"] = detail
-    if action == "route":
+    pending = task["pending"]
+    if pending:
+        if body.get("approvalId") != pending["id"]:
+            raise TaskError("审批编号与待处理事项不匹配", 409)
+        if action in ("approve", "deny", "complete"):
+            decision: ApprovalDecision = {
+                **pending, "decision": action, "decidedAt": event["at"], "reason": detail,
+            }
+            event["approval"] = decision
+            task["pending"] = None
+        else:
+            event["approval"] = pending
+    if action == "complete":
+        task["ownerCompleted"] = True
+        task.pop("finding", None)
+        # A previously returned delivery is not evidence for an Owner correction.
+        if task["state"] != "review":
+            task["delivery"] = Delivery(
+                work="", result="", verification="", artifact="", limits="", value="", chart=None
+            )
+    elif action == "route":
         task["projectId"] = field(body, "projectId", True, 200)
         event["projectId"] = task["projectId"]
     elif action == "assess":
@@ -187,19 +219,8 @@ def transition(
         task["next"] = detail
         event["approval"] = request
     elif action in ("approve", "deny"):
-        pending = task["pending"]
         if pending is None:
             raise TaskError("缺少待审批记录", 409)
-        if body.get("approvalId") != pending["id"]:
-            raise TaskError("审批编号与待处理事项不匹配", 409)
-        decision: ApprovalDecision = {
-            **pending,
-            "decision": action,
-            "decidedAt": event["at"],
-            "reason": detail,
-        }
-        event["approval"] = decision
-        task["pending"] = None
         task["next"] = pending["resume"] if action == "approve" else detail
         if action == "approve":
             task.pop("sentAt", None)
@@ -237,16 +258,16 @@ def transition(
         event["previewPng"] = preview_image(body)
         task["delivery"] = delivery
         task["next"] = "主管核验制品和验收标准"
-    elif action in ("finalize", "revise"):
+    if action in ("finalize", "revise", "complete"):
         version = task["reportVersion"] + 1
         report: Report = {
             **task["delivery"],
             "version": version,
             "at": event["at"],
-            "summary": field(body, "summary", True),
-            "checks": field(body, "checks", True),
-            "followup": field(body, "followup"),
-            "change": detail,
+            "summary": detail if action == "complete" else field(body, "summary", True),
+            "checks": "由 Owner 确认完成" if action == "complete" else field(body, "checks", True),
+            "followup": "" if action == "complete" else field(body, "followup"),
+            "change": "" if action == "complete" else detail,
         }
         event["report"] = report
         task["report"] = report
