@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
+import DeckIcon from './DeckIcon.vue'
 import { logout } from '../api/auth'
 import { useAuthStore } from '../stores/auth'
 import { useToast } from '../composables/useToast'
@@ -21,5 +22,5 @@ async function signOut() {
 </script>
 
 <template>
-  <button type="button" @click="signOut" title="退出登录">退出</button>
+  <button type="button" @click="signOut" title="退出登录" aria-label="退出"><DeckIcon name="signout" /><span>退出</span></button>
 </template>

@@ -6,19 +6,20 @@
         <input
           v-model="searchQuery"
           type="text"
-          placeholder="搜索 Agent 活动..."
+          aria-label="搜索 Agent 活动"
+          placeholder="搜索 Agent 活动"
           class="search-input"
         />
       </div>
 
       <div class="filters">
-        <select v-model="filterType" class="filter-select">
+        <select v-model="filterType" aria-label="活动类型" class="filter-select">
           <option value="all">全部类型</option>
           <option value="run">Runs</option>
           <option value="event">Events</option>
         </select>
 
-        <select v-model="filterLevel" class="filter-select">
+        <select v-model="filterLevel" aria-label="事件级别" class="filter-select">
           <option value="all">全部级别</option>
           <option value="info">Info+</option>
           <option value="warn">Warn+</option>
@@ -189,41 +190,20 @@ function loadMore() {
   min-width: 200px;
 }
 
-.search-input {
-  width: 100%;
-  padding: 8px 12px;
+.filters { display: flex; gap: 8px }
+.search-input, .filter-select {
+  min-height: 38px;
+  min-width: 0;
+  padding: 8px 10px;
   border: 1px solid var(--border-color);
-  border-radius: var(--border-radius-sm);
-  background: var(--bg-secondary);
+  border-radius: 9px;
+  background: var(--card-bg);
   color: var(--text-primary);
   font-size: 14px;
 }
-
-.search-input:focus {
-  outline: none;
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px var(--primary-glow);
-}
-
-.filters {
-  display: flex;
-  gap: 8px;
-}
-
-.filter-select {
-  padding: 8px 12px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius-sm);
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.filter-select:focus {
-  outline: none;
-  border-color: var(--primary-color);
-}
+.search-input { width: 100% }
+.filter-select { cursor: pointer }
+.search-input:focus, .filter-select:focus { border-color: var(--accent) }
 
 .timeline-list {
   flex: 1;
@@ -245,7 +225,7 @@ function loadMore() {
   width: 32px;
   height: 32px;
   border: 3px solid var(--bg-secondary);
-  border-top-color: var(--primary-color);
+  border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 1s linear infinite;
   margin-bottom: 16px;
@@ -265,7 +245,7 @@ function loadMore() {
   padding: 8px 24px;
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
-  border-radius: 20px;
+  border-radius: 9px;
   color: var(--text-secondary);
   cursor: pointer;
   font-size: 13px;
@@ -274,7 +254,14 @@ function loadMore() {
 
 .btn-load-more:hover {
   background: var(--bg-color);
-  color: var(--primary-color);
-  border-color: var(--primary-color);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+@media (max-width: 600px) {
+  .timeline-controls, .timeline-list { padding: 12px }
+  .search-input, .filter-select { font-size: 16px; min-height: 44px }
+  .filters { width: 100% }
+  .filter-select { flex: 1; padding: 5px }
 }
 </style>

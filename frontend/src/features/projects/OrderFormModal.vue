@@ -1,12 +1,12 @@
 <template>
-  <div v-if="show" class="modal-overlay" @click.self="$emit('close')">
-    <div class="modal-content">
+  <div v-if="show" class="modal-overlay project-dialog" @click.self="$emit('close')">
+    <div role="dialog" aria-labelledby="order-form-title" class="modal-content">
       <div class="modal-header">
-        <h2>新增财务记录</h2>
+        <h2 id="order-form-title">新增财务记录</h2>
         <button class="close-btn" aria-label="关闭表单" @click="$emit('close')">&times;</button>
       </div>
 
-      <form @submit.prevent="handleSubmit" class="order-form">
+      <form @submit.prevent="handleSubmit" class="order-form project-form">
         <div class="form-group">
           <label for="orderTitle">记录名称 <span class="required">*</span></label>
           <input id="orderTitle" v-model.trim="form.title" type="text" required placeholder="如：研发经费 / 购买云服务器 / 服务收入" />
@@ -127,184 +127,15 @@ function handleSubmit() {
 </script>
 
 <style scoped>
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1100;
-  padding: 20px;
-}
-
-.modal-content {
-  width: 100%;
-  max-width: 680px;
-  background: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius);
-  box-shadow: var(--shadow-lg);
-  backdrop-filter: var(--backdrop-blur);
-}
-
-.modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20px 24px;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.modal-header h2 {
-  margin: 0;
-  font-size: 20px;
-  color: var(--text-primary);
-}
-
-.close-btn {
-  background: none;
-  border: none;
-  font-size: 28px;
-  color: var(--text-muted);
-  line-height: 1;
-  cursor: pointer;
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
-}
-
-.close-btn:hover {
-  background: var(--bg-color);
-  color: var(--text-primary);
-}
-
-.order-form {
-  padding: 24px;
-}
-
-.form-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin-bottom: 14px;
-}
-
-.form-group {
-  margin-bottom: 14px;
-}
-
-.form-group label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.required {
-  color: var(--danger-color);
-}
-
-.form-group input,
-.form-group select,
-.form-group textarea {
-  width: 100%;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  background: var(--card-bg);
-  color: var(--text-primary);
-  padding: 9px 12px;
-  font-size: 14px;
-  font-family: inherit;
-}
-
-.form-group input:focus,
-.form-group select:focus,
-.form-group textarea:focus {
-  outline: none;
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.08);
-}
-
 .preview {
-  margin-top: 8px;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  border: 1px solid var(--border-color);
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--text-secondary);
+  padding: 12px 14px;
   background: var(--bg-color);
   border-radius: 10px;
-  padding: 10px 12px;
 }
-
-.preview-label {
-  font-size: 12px;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-}
-
-.preview-value {
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.preview-value.profit {
-  color: var(--success-color);
-}
-
-.preview-value.loss {
-  color: var(--danger-color);
-}
-
-.modal-actions {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border-color);
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-}
-
-.btn {
-  padding: 10px 18px;
-  border: none;
-  border-radius: 8px;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.btn-secondary {
-  background: transparent;
-  color: var(--text-primary);
-  border: 1px solid var(--border-color);
-}
-
-.btn-secondary:hover {
-  background: var(--bg-color);
-}
-
-.btn-primary {
-  background: var(--accent);
-  color: var(--card-bg);
-}
-
-.btn-primary:hover {
-  background: var(--primary-hover);
-}
-
-@media (max-width: 740px) {
-  .form-row {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 600px) {
-  .modal-overlay { padding: 10px }
-  .modal-header, form { padding: 16px }
-  .form-group :is(input, select, textarea) { font-size: 16px; min-height: 44px }
-  .btn, .close-btn { min-height: 44px }
-  .close-btn { min-width: 44px }
-}
+.preview-value { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums }
 </style>

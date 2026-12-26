@@ -8,6 +8,7 @@ from .model import (
     ApprovalDecision,
     Assignment,
     Delivery,
+    ExecutionMode,
     Report,
     Role,
     TaskAction,
@@ -45,9 +46,25 @@ TRANSITIONS: dict[TaskState, dict[TaskAction, TaskState]] = {
 for state in ("unrouted", "waiting", "review", "paused"):
     TRANSITIONS[state].update({"clarify": state, "respond": state, "complete": "done"})
 
+# Keep personal tasks on an allowlist so future Agent actions cannot opt them in.
+OWNER_TRANSITIONS: dict[TaskState, dict[TaskAction, TaskState]] = {
+    "unrouted": {"route": "todo"},
+    "todo": {},
+    "paused": {},
+    "done": {"revise": "done"},
+}
+CHANGEABLE_STATES: tuple[TaskState, ...] = ("unrouted", "todo", "paused")
+for current in CHANGEABLE_STATES:
+    TRANSITIONS[current]["changeExecution"] = current
+    OWNER_TRANSITIONS[current].update(
+        {"ownerProgress": current, "complete": "done", "changeExecution": current}
+    )
+
 RECEIPTS = {"claim", "step", "milestone", "request", "pause", "deliver"}
-OWNER_ONLY = {"route", "approve", "deny", "clarify", "complete"}
+OWNER_ONLY = {"route", "approve", "deny", "clarify", "complete", "ownerProgress"}
 DETAIL_REQUIRED = {
+    "changeExecution",
+    "ownerProgress",
     "clarify",
     "respond",
     "complete",
@@ -74,6 +91,8 @@ def permitted(action: str, role: Role) -> bool:
 
 
 def available_actions(task: TaskSnapshot, role: Role) -> list[TaskAction]:
+    if task["executionMode"] == "owner":
+        return list(OWNER_TRANSITIONS.get(task["state"], {})) if role == "owner" else []
     actions = TRANSITIONS[task["state"]]
     if role == "supervisor" and task["lastAction"] == "clarify":
         return ["respond"]
@@ -82,14 +101,28 @@ def available_actions(task: TaskSnapshot, role: Role) -> list[TaskAction]:
 
 def check_assignment(task: TaskSnapshot, body) -> None:
     if (
-        not task["sessionId"]
+        task["executionMode"] != "agent"
+        or not task["sessionId"]
         or body.get("sessionId") != task["sessionId"]
         or body.get("projectId") != task["projectId"]
     ):
         raise TaskError("回报与当前项目或会话不匹配", 403)
 
 
+def execution_mode(body: dict) -> ExecutionMode:
+    mode = body.get("executionMode")
+    if mode == "agent":
+        return "agent"
+    if mode == "owner":
+        return "owner"
+    raise TaskError("executionMode 应为 agent 或 owner")
+
+
 def new_task(body: dict, now: str) -> TaskSnapshot:
+    mode = execution_mode(body) if "executionMode" in body else "owner"
+    reason = field(body, "executionReason")
+    if "executionMode" not in body and not reason:
+        reason = "未指定执行方式，默认由你本人执行。"
     project_id = field(body, "projectId", True, 200) if body.get("projectId") else None
     parent_id = field(body, "parentId")
     source_key = field(body, "sourceKey", limit=256)
@@ -109,6 +142,8 @@ def new_task(body: dict, now: str) -> TaskSnapshot:
         area=field(body, "area", limit=120),
         sourceDigest=field(body, "sourceDigest", limit=64),
         reason=field(body, "reason"),
+        executionMode=mode,
+        executionReason=reason,
         projectId=project_id,
         sessionId="",
         agent="",
@@ -131,7 +166,8 @@ def new_task(body: dict, now: str) -> TaskSnapshot:
 def transition(
     task: TaskSnapshot, body: dict, action: TaskAction, event: TaskEvent
 ) -> None:
-    target = TRANSITIONS[task["state"]].get(action)
+    transitions = OWNER_TRANSITIONS if task["executionMode"] == "owner" else TRANSITIONS
+    target = transitions.get(task["state"], {}).get(action)
     if target is None:
         raise TaskError("当前阶段不允许此操作", 409)
     if action in RECEIPTS and not (action == "request" and task["state"] == "todo"):
@@ -150,7 +186,26 @@ def transition(
             task["pending"] = None
         else:
             event["approval"] = pending
-    if action == "complete":
+    if action == "changeExecution":
+        mode = execution_mode(body)
+        if mode == task["executionMode"]:
+            raise TaskError("执行方式未发生变化", 409)
+        task["executionMode"] = mode
+        task["executionReason"] = detail
+        # The prior assignment remains in the log. Switching back requires a fresh assignment.
+        task.update(Assignment(agent="", sessionId="", workspace="", codexProjectId=""))
+        task.pop("workerTokenId", None)
+        task.pop("workspaceVersion", None)
+        task.pop("sentAt", None)
+        task.pop("recovered", None)
+        task.pop("delivery", None)
+        task["stage"] = ""
+        task["next"] = ""
+    elif action == "ownerProgress":
+        if "next" in body:
+            task["next"] = field(body, "next")
+        event["next"] = task["next"]
+    elif action == "complete":
         task["ownerCompleted"] = True
         task.pop("finding", None)
         # A previously returned delivery is not evidence for an Owner correction.
@@ -165,6 +220,10 @@ def transition(
         finding = field(body, "finding", True, 24)
         if finding not in ("open", "uncertain", "in_progress"):
             raise TaskError("核查状态应为 open、uncertain 或 in_progress")
+        if "executionReason" in body:
+            if finding != "open":
+                raise TaskError("仅在核查确认可委派时记录 Agent 推进依据")
+            task["executionReason"] = field(body, "executionReason", True)
         task["finding"] = event["finding"] = finding
         # Inspecting a thread does not assign it or grant access to the worker.
         observed = field(body, "observedSessionId", limit=200)

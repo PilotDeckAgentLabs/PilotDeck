@@ -1,0 +1,155 @@
+/* Only the project views share these controls. The operations dialog owns its own CSS. */
+.projects-page :where(.project-card, .projects-table-wrapper, .container > .filters, .container > .empty-state, .container > .error-state) {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+}
+.projects-page :where(.project-card, .project-dialog) .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1.6;
+  border-radius: 7px;
+}
+.projects-page .status-planning { background: var(--status-planning-bg); color: var(--status-planning-text) }
+.projects-page .status-in-progress { background: var(--status-in-progress-bg); color: var(--status-in-progress-text) }
+.projects-page .status-paused { background: var(--status-paused-bg); color: var(--status-paused-text) }
+.projects-page :is(.status-completed, .entry-income) { background: var(--status-completed-bg); color: var(--status-completed-text) }
+.projects-page :is(.status-cancelled, .entry-expense) { background: var(--status-cancelled-bg); color: var(--status-cancelled-text) }
+.projects-page .priority-low { background: var(--priority-low-bg); color: var(--priority-low-text) }
+.projects-page .priority-medium { background: var(--priority-medium-bg); color: var(--priority-medium-text) }
+.projects-page .priority-high { background: var(--priority-high-bg); color: var(--priority-high-text) }
+.projects-page .priority-urgent { background: var(--priority-urgent-bg); color: var(--priority-urgent-text) }
+
+.projects-page :where(.project-tasks-link, .view-detail, .project-dialog .btn, main > .empty-state .btn, main > .error-state .btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.projects-page .project-tasks-link { color: var(--accent); background: var(--wash) }
+.projects-page .view-detail { color: var(--text-secondary); background: transparent }
+.projects-page :is(.project-tasks-link, .view-detail) .deck-icon { width: 16px; height: 16px }
+.projects-page :is(.project-dialog, main) .btn-primary,
+.projects-page .project-tasks-link:hover { color: var(--accent-on); background: var(--accent) }
+.projects-page :is(.project-dialog, main) .btn-secondary {
+  color: var(--text-primary);
+  background: var(--card-bg);
+  border-color: var(--border-color);
+}
+.projects-page .project-dialog .btn-danger { color: var(--status-cancelled-text); background: transparent }
+.projects-page .project-dialog .btn-danger:hover { background: var(--status-cancelled-bg) }
+.projects-page :is(.project-dialog, main) .btn-primary:hover { filter: brightness(.94) }
+.projects-page :is(.project-dialog, main) .btn-secondary:hover,
+.projects-page .view-detail:hover { background: var(--bg-color); color: var(--accent) }
+.projects-page :where(.project-dialog, .finance-summary) :is(.profit, .revenue) { color: var(--status-completed-text) }
+.projects-page .project-dialog :is(.loss, .cost, .required, .error-text) { color: var(--status-cancelled-text) }
+
+.project-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(9 19 42 / 46%);
+  padding: 20px;
+}
+.project-dialog .project-dialog { z-index: 1100 }
+.project-dialog > .modal-content {
+  width: 100%;
+  min-width: 0;
+  max-width: var(--dialog-width, 620px);
+  max-height: min(92vh, 100%);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  background: var(--card-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+  font-size: 14px;
+}
+.project-dialog .modal-header,
+.project-dialog .modal-footer,
+.project-dialog .modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.project-dialog .modal-header {
+  padding: 16px 22px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border-color);
+}
+.project-dialog .modal-header h2 { margin: 0; font-size: 19px; line-height: 1.45 }
+.project-dialog .close-btn {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  font-size: 23px;
+  line-height: 1;
+  color: var(--text-secondary);
+  background: transparent;
+}
+.project-dialog .close-btn:hover { background: var(--bg-secondary); color: var(--text-primary) }
+.project-dialog :is(.modal-actions, .modal-footer) {
+  justify-content: flex-end;
+  border-top: 1px solid var(--border-color);
+  padding: 14px 22px;
+}
+.project-dialog .modal-actions { padding: 18px 0 0; margin-top: 20px }
+.project-dialog .project-form { padding: 22px }
+.project-dialog .form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 16px;
+}
+.project-dialog .form-group { margin-bottom: 16px; min-width: 0 }
+.project-dialog .form-group label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600 }
+.project-dialog .form-group :is(input,select,textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  background: var(--card-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  padding: 8px 11px;
+  font: inherit;
+}
+.project-dialog .form-group textarea { resize: vertical }
+.project-dialog .form-group :is(input,select,textarea):focus {
+  border-color: var(--accent);
+  outline: 3px solid var(--wash);
+  outline-offset: 0;
+}
+
+@media (max-width: 680px) {
+  .project-dialog { padding: 10px }
+  .project-dialog .form-row { grid-template-columns: minmax(0,1fr); gap: 0 }
+  .project-dialog :is(.modal-header, .modal-footer, .project-form) { padding: 14px }
+  .project-dialog .close-btn { width: 44px; height: 44px }
+  .project-dialog .form-group :is(input,select,textarea) { min-height: 44px; font-size: 16px }
+  .projects-page :where(.project-tasks-link, .view-detail, .project-dialog .btn, main > .empty-state .btn, main > .error-state .btn) { min-height: 44px }
+}

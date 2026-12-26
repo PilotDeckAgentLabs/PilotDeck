@@ -15,16 +15,26 @@ def transaction(path: str, *, write=False):
         yield db
 
 
+def _read_payload(raw: str):
+    # Legacy snapshots and events predate execution modes. Never rewrite audit history.
+    payload = json.loads(raw)
+    if payload.get("executionMode") is None:
+        payload["executionMode"] = "agent"
+    if payload.get("executionReason") is None:
+        payload["executionReason"] = ""
+    return payload
+
+
 def get(db: Connection, task_id: str) -> TaskSnapshot:
     row = db.execute("SELECT payload_json FROM tasks WHERE id=?", (task_id,)).fetchone()
     if not row:
         raise TaskError("任务不存在", 404)
-    return json.loads(row[0])
+    return _read_payload(row[0])
 
 
 def history(db: Connection, task_id: str) -> list[TaskEvent]:
     return [
-        json.loads(row[0])
+        _read_payload(row[0])
         for row in db.execute(
             "SELECT payload_json FROM task_events WHERE task_id=? ORDER BY version",
             (task_id,),
@@ -95,6 +105,8 @@ BOARD_COLUMNS = """
     json_extract(payload_json,'$.lastAction') AS lastAction,
     json_extract(payload_json,'$.lastDetail') AS lastDetail,
     json_extract(payload_json,'$.reason') AS reason,
+    coalesce(json_extract(payload_json,'$.executionMode'),'agent') AS executionMode,
+    coalesce(json_extract(payload_json,'$.executionReason'),'') AS executionReason,
     json_extract(payload_json,'$.pending.kind') AS approvalKind,
     json_extract(payload_json,'$.pending.requestedAt') AS requestedAt,
     json_extract(payload_json,'$.report.summary') AS reportSummary
@@ -116,12 +128,13 @@ def find(
             sql += f" AND {column}=?"
             params.append(value)
     if worker:
+        sql += " AND coalesce(json_extract(payload_json, '$.executionMode'),'agent')='agent'"
         sql += " AND coalesce(json_extract(payload_json, '$.workerTokenId'),'') IN ('', ?)"
         params.append(worker_id)
         sql += " AND state IN ('assigned','running','waiting')"
     sql += """ ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1
                 WHEN 'medium' THEN 2 ELSE 3 END, created_at, rowid"""
-    return [dict(r) if compact else json.loads(r[0]) for r in db.execute(sql, params)]
+    return [dict(r) if compact else _read_payload(r[0]) for r in db.execute(sql, params)]
 
 
 def project_options(db: Connection, scope: str | None = None) -> list[dict]:

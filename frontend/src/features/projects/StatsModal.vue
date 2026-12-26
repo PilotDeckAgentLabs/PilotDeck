@@ -1,18 +1,18 @@
 <template>
-  <div v-if="show" class="modal-overlay" @click.self="$emit('close')">
-    <div class="modal-content">
+  <div v-if="show" class="modal-overlay project-dialog" @click.self="$emit('close')">
+    <div role="dialog" aria-labelledby="project-stats-title" class="modal-content">
       <div class="modal-header">
-        <h2>统计信息</h2>
-        <button class="close-btn" @click="$emit('close')">&times;</button>
+        <h2 id="project-stats-title">统计信息</h2>
+        <button class="close-btn" aria-label="关闭统计信息" @click="$emit('close')">&times;</button>
       </div>
 
       <div class="stats-body">
-        <div v-if="loading" class="loading">
+        <div v-if="loading" class="loading" role="status">
           <div class="spinner"></div>
           <p>加载中...</p>
         </div>
 
-        <div v-else-if="error" class="error-state">
+        <div v-else-if="error" class="error-state" role="alert">
           <p class="error-text">{{ error }}</p>
           <button class="btn btn-secondary" @click="loadStats">重试</button>
         </div>
@@ -122,215 +122,29 @@ function formatMoney(value: number): string {
 </script>
 
 <style scoped>
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 20px;
+.modal-content { --dialog-width: 710px }
+.stats-body { padding: 22px; min-height: 220px }
+.loading, .error-state { padding: 40px 14px; text-align: center; color: var(--text-secondary) }
+.spinner { width: 32px; height: 32px; margin: auto; border: 3px solid var(--wash); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite }
+@keyframes spin { to { transform: rotate(360deg) } }
+.stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; font-variant-numeric: tabular-nums }
+.stat-card, .financial { grid-column: 1 / -1 }
+.stat-card, .stat-item, .financial-item { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+.stat-card { color: var(--accent); background: var(--wash); border-radius: 12px; padding: 12px 16px; font-weight: 600 }
+.stat-value { font-size: 25px; font-weight: 700 }
+.stat-section h3 { font-size: 15px; margin: 0 0 10px }
+.stat-list { padding-inline: 12px; border-radius: 12px; border: 1px solid var(--border-color) }
+.stat-item { padding-block: 9px }
+.stat-item + .stat-item { border-top: 1px solid var(--border-color) }
+.stat-count { font-weight: 650 }
+.financial-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
+.financial-item { padding: 14px; color: var(--text-secondary); background: var(--bg-color); border-radius: 12px; flex-direction: column; align-items: flex-start }
+.financial-item .value { font-size: 18px; font-weight: 700 }
+@media (max-width: 580px) {
+  .stats-body { padding: 14px }
+  .stats-grid { gap: 14px }
+  .financial-grid { grid-template-columns: 1fr }
+  .financial-item { flex-direction: row; align-items: center }
 }
-
-.modal-content {
-  background: var(--card-bg);
-  border-radius: 12px;
-  max-width: 700px;
-  width: 100%;
-  max-height: 90vh;
-  overflow-y: auto;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-}
-
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 20px 24px;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.modal-header h2 {
-  margin: 0;
-  font-size: 20px;
-  color: var(--text-primary);
-}
-
-.close-btn {
-  background: none;
-  border: none;
-  font-size: 28px;
-  line-height: 1;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 0;
-  width: 30px;
-  height: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-  transition: all 0.2s;
-}
-
-.close-btn:hover {
-  background: var(--bg-color);
-  color: var(--text-primary);
-}
-
-.stats-body {
-  padding: 24px;
-  min-height: 200px;
-}
-
-.loading {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 40px;
-  color: var(--text-secondary);
-}
-
-.error-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 40px;
-}
-
-.error-text {
-  color: var(--danger-color);
-  font-size: 14px;
-  text-align: center;
-}
-
-.spinner {
-  border: 3px solid rgba(59, 130, 246, 0.2);
-  border-top-color: var(--primary-color);
-  border-radius: 50%;
-  width: 40px;
-  height: 40px;
-  animation: spin 0.8s linear infinite;
-  margin: 0 auto 16px;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-.stats-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.stat-card {
-  background: var(--bg-color);
-  padding: 20px;
-  border-radius: 8px;
-  text-align: center;
-}
-
-.stat-label {
-  font-size: 14px;
-  color: var(--text-secondary);
-  margin-bottom: 8px;
-}
-
-.stat-value {
-  font-size: 32px;
-  font-weight: 700;
-  color: var(--primary-color);
-}
-
-.stat-section h3 {
-  margin: 0 0 12px 0;
-  font-size: 16px;
-  color: var(--text-primary);
-}
-
-.stat-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.stat-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 12px;
-  background: var(--bg-color);
-  border-radius: 6px;
-}
-
-.badge {
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.status-planning { background: #dbeafe; color: #1e40af; }
-.status-in-progress { background: #fef3c7; color: #92400e; }
-.status-paused { background: #e5e7eb; color: #374151; }
-.status-completed { background: #d1fae5; color: #065f46; }
-.status-cancelled { background: #fee2e2; color: #991b1b; }
-
-.priority-low { background: #f3f4f6; color: #6b7280; }
-.priority-medium { background: #dbeafe; color: #1e40af; }
-.priority-high { background: #fed7aa; color: #9a3412; }
-.priority-urgent { background: #fecaca; color: #991b1b; }
-
-.stat-count {
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.financial-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 16px;
-}
-
-.financial-item {
-  background: var(--bg-color);
-  padding: 16px;
-  border-radius: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.financial-item .label {
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.financial-item .value {
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.financial-item .value.cost {
-  color: var(--danger-color);
-}
-
-.financial-item .value.revenue {
-  color: var(--success-color);
-}
-
-.financial-item .value.profit {
-  color: var(--success-color);
-}
-
-.financial-item .value.loss {
-  color: var(--danger-color);
-}
+@media (max-width: 390px) { .stats-grid { grid-template-columns: minmax(0,1fr) } }
 </style>

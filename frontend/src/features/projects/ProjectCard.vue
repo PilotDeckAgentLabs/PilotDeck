@@ -1,80 +1,48 @@
 <template>
   <div class="project-card" @click="$emit('click', project)" :data-project-id="project.id">
-    <div v-if="showDragHandle" class="card-drag-handle">⠿</div>
-
-    <!-- Header: Title and Status/Priority -->
-    <div class="card-header" :class="{ 'with-handle': showDragHandle }">
-      <div class="header-main">
-        <h3 class="project-name">
-          <button type="button" :title="project.name" :aria-label="'查看项目详情 · ' + project.name">{{ project.name }}</button>
-        </h3>
-        <div class="badges">
-          <span class="badge priority-badge" :class="`priority-${project.priority}`">
-            {{ priorityLabels[project.priority] || project.priority }}
-          </span>
-        </div>
-      </div>
-      <div class="header-sub">
-        <span class="badge status-badge" :class="`status-${project.status}`">
-          <span class="status-dot"></span>
-          {{ statusLabels[project.status] || project.status }}
-        </span>
-        <span v-if="project.category" class="category-tag" :title="project.category">{{ project.category }}</span>
-        <RouterLink v-if="auth.isOwner" class="project-tasks-link" draggable="false"
-          :to="{ path: '/tasks', query: { project: project.id } }"
-          :aria-label="'查看任务 · ' + project.name" @click.stop>查看任务 →</RouterLink>
-      </div>
+    <div class="card-header">
+      <ProjectFolder :name="project.name" />
+      <h3 :title="project.name">{{ project.name }}</h3>
+      <span v-if="showDragHandle" class="card-drag-handle" title="拖动调整项目顺序" aria-hidden="true">⠿</span>
     </div>
-
-    <!-- Body: Description with fixed space -->
-    <div class="card-body">
-      <p class="project-desc" :class="{ 'no-desc': !project.description }">
-        {{ project.description || '暂无项目描述' }}
-      </p>
+    <div class="badges">
+      <span class="badge status-badge" :class="'status-' + project.status">
+        {{ statusLabels[project.status] || project.status }}
+      </span>
+      <span class="badge priority-badge" :class="'priority-' + project.priority">
+        {{ project.priority === 'urgent' ? '紧急' : priorityLabels[project.priority] + '优先级' }}
+      </span>
+      <span v-if="project.category" class="category-tag" :title="project.category">{{ project.category }}</span>
     </div>
-
-    <!-- Progress: Sleek bar -->
+    <p class="project-desc" :class="{ 'no-desc': !project.description }">{{ project.description || '暂无项目描述' }}</p>
     <div class="card-progress">
-      <div class="progress-info">
-        <span class="progress-label">项目进度</span>
-        <span class="progress-value">{{ project.progress }}%</span>
-      </div>
-      <div class="progress-track">
-        <div class="progress-fill" :style="{ width: `${project.progress}%` }"></div>
-      </div>
+      项目进度
+      <progress max="100" :value="project.progress" :aria-label="project.name + ' 项目进度'" />
+      <strong>{{ project.progress }}%</strong>
     </div>
-
-    <!-- Footer: ID and Finance -->
-    <div class="card-footer">
-      <button
-        type="button"
-        class="project-id-mini"
-        @click.stop="copyId"
-        :class="{ copied: copied }"
-        :title="`点击复制 ID: ${project.id}`"
-      >
-        <span class="id-hash">#</span>
-        <span class="id-value">{{ project.id.slice(0, 8) }}</span>
-        <span class="copy-tooltip" v-if="copied">已复制</span>
+    <div class="finance-summary">
+      <span>成本 <b>¥{{ formatMoney(project.cost.total) }}</b></span>
+      <span>收入 <b class="revenue">¥{{ formatMoney(project.revenue.total) }}</b></span>
+      <button type="button" class="project-id-mini" @click.stop="copyId"
+        :class="{ copied }" :title="'复制项目 ID · ' + project.id" :aria-label="'复制项目 ID · ' + project.name">
+        <DeckIcon :name="copied ? 'check' : 'copy'" />{{ copied ? '已复制' : '#' + project.id.slice(0, 8) }}
       </button>
-
-      <div class="finance-summary">
-        <div class="finance-item cost">
-          <span class="fin-label">成本</span>
-          <span class="fin-value">¥{{ formatMoney(project.cost.total) }}</span>
-        </div>
-        <div class="finance-sep"></div>
-        <div class="finance-item revenue">
-          <span class="fin-label">收入</span>
-          <span class="fin-value">¥{{ formatMoney(project.revenue.total) }}</span>
-        </div>
-      </div>
+    </div>
+    <div class="card-footer">
+      <button type="button" class="view-detail" :aria-label="'查看项目详情 · ' + project.name">
+        项目详情 <DeckIcon name="right" />
+      </button>
+      <RouterLink v-if="auth.isOwner" class="project-tasks-link" draggable="false"
+        :to="{ path: '/tasks', query: { project: project.id } }"
+        :aria-label="'查看任务 · ' + project.name" @click.stop>查看任务 <DeckIcon name="arrow" /></RouterLink>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import ProjectFolder from '../../components/ProjectFolder.vue'
+import DeckIcon from '../../components/DeckIcon.vue'
 import { useAuthStore } from '../../stores/auth'
 import { priorityLabels } from '../../api/priority'
 import { statusLabels } from './model'
@@ -112,284 +80,63 @@ async function copyId(event: Event) {
 
 <style scoped>
 .project-card {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: var(--border-radius);
-  padding: 20px;
-  cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: var(--shadow-sm);
-  position: relative;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
-  min-height: 280px;
+  gap: 13px;
   height: 100%;
-}
-
-.card-drag-handle {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  border: 1px solid var(--border-color);
-  background: var(--card-bg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-muted);
-  font-size: 14px;
-  opacity: 0.75;
-  pointer-events: none;
-  box-shadow: var(--shadow-sm);
-  z-index: 2;
-}
-
-.project-card:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--shadow-lg);
-  border-color: var(--primary-color);
-}
-
-.card-header {
-  margin-bottom: 12px;
-  flex-shrink: 0;
-}
-
-.header-main {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-
-.project-name {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--text-primary);
-  line-height: 1.4;
-  flex: 1;
   min-width: 0;
-}
-
-.project-name button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  text-align: left;
-  font: inherit;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  max-width: 100%;
-  white-space: normal;
-  word-break: break-word;
-}
-
-.card-header.with-handle .project-name {
-  padding-left: 28px;
-}
-
-.header-sub {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.category-tag {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 12px;
-  color: var(--text-muted);
-  background: var(--bg-secondary);
-  padding: 2px 6px;
-  border-radius: 4px;
-}
-
-.card-body {
-  flex: 1;
-  margin-bottom: 16px;
-  overflow: hidden;
-}
-
-.project-desc {
-  color: var(--text-secondary);
-  font-size: 13.5px;
-  margin: 0;
-  line-height: 1.5;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.project-desc.no-desc {
-  color: var(--text-muted);
-  font-size: 13px;
-}
-
-.card-progress {
-  margin-bottom: 16px;
-  flex-shrink: 0;
-}
-
-.progress-info {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-}
-
-.progress-label {
-  font-size: 11px;
-  color: var(--text-muted);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.progress-value {
-  font-size: 12px;
-  color: var(--primary-color);
-  font-weight: 700;
-  font-family: 'SF Mono', monospace;
-}
-
-.progress-track {
-  height: 4px;
-  background: var(--bg-secondary);
-  border-radius: 2px;
-  overflow: hidden;
-}
-
-.progress-fill {
-  height: 100%;
-  background: var(--primary-color);
-  border-radius: 2px;
-  transition: width 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.card-footer {
-  flex-wrap: wrap;
-  gap: 6px;
-  border-top: 1px solid var(--border-color);
-  padding-top: 12px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: auto;
-  flex-shrink: 0;
-}
-
-.project-id-mini {
-  border: none;
-  background: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-family: 'SF Mono', 'Roboto Mono', monospace;
-  font-size: 11px;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all 0.2s;
-  padding: 4px 0;
-  position: relative;
-}
-
-.project-id-mini:hover {
-  opacity: 1;
-  color: var(--primary-color);
-}
-
-.id-hash {
-  font-weight: bold;
-}
-
-.copy-tooltip {
-  position: absolute;
-  top: -24px;
-  left: 0;
-  background: var(--accent);
-  color: var(--card-bg);
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 10px;
-  white-space: nowrap;
-}
-
-.finance-summary {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.finance-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-}
-
-.finance-sep {
-  width: 1px;
-  height: 16px;
-  background: var(--border-color);
-}
-
-.fin-label {
-  font-size: 11px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  font-weight: 500;
-}
-
-.fin-value {
-  font-size: 12px;
-  font-weight: 600;
+  padding: 20px 21px 16px;
   color: var(--text-primary);
-  font-family: 'SF Mono', monospace;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: border-color .16s, box-shadow .16s;
 }
-
-.finance-item.revenue .fin-value {
-  color: var(--accent);
-}
-
-.badge {
-  display: inline-flex;
+.project-card:hover, .project-card:focus-within { border-color: var(--accent); box-shadow: var(--shadow-md) }
+.card-header, .badges, .finance-summary, .card-footer, .card-progress, .project-id-mini {
+  display: flex;
   align-items: center;
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
+  gap: 10px;
 }
-
-.status-badge {
-  flex-shrink: 0;
-  gap: 4px;
+.project-folder { font-size: 36px }
+.card-header h3, .project-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
 }
-
-.status-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background-color: currentColor;
+.card-header h3 { min-width: 0; flex: 1; font-size: 18px; line-height: 1.45 }
+.card-drag-handle { color: var(--text-muted); font-size: 19px; cursor: grab; user-select: none }
+.badges { gap: 7px }
+.status-badge::before { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50% }
+.category-tag { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.project-desc { margin-bottom: auto; line-height: 1.65; color: var(--text-secondary) }
+.no-desc { color: var(--text-muted) }
+.card-progress, .finance-summary { font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums }
+.card-progress strong { color: var(--text-primary) }
+progress { flex: 1; min-width: 0; appearance: none; height: 7px; background: var(--bg-secondary); border: 0; border-radius: 6px; overflow: hidden }
+progress::-webkit-progress-bar { background: transparent }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 6px }
+progress::-moz-progress-bar { background: var(--accent) }
+.finance-summary { gap: 4px 16px; flex-wrap: wrap; margin-block: -4px }
+.finance-summary b { font-weight: 600 }
+.finance-summary b:not(.revenue) { color: var(--text-primary) }
+.project-id-mini {
+  margin-left: auto;
+  padding: 5px 0;
+  border: 0;
+  color: var(--text-muted);
+  background: transparent;
+  font-size: 12px;
+  gap: 5px;
 }
-
-.status-planning { background: var(--status-planning-bg); color: var(--status-planning-text); }
-.status-in-progress { background: var(--status-in-progress-bg); color: var(--status-in-progress-text); }
-.status-paused { background: var(--status-paused-bg); color: var(--status-paused-text); }
-.status-completed { background: var(--status-completed-bg); color: var(--status-completed-text); }
-.status-cancelled { background: var(--status-cancelled-bg); color: var(--status-cancelled-text); }
-
-.priority-low { background: var(--priority-low-bg); color: var(--priority-low-text); }
-.priority-medium { background: var(--priority-medium-bg); color: var(--priority-medium-text); }
-.priority-high { background: var(--priority-high-bg); color: var(--priority-high-text); }
-.priority-urgent { background: var(--priority-urgent-bg); color: var(--priority-urgent-text); }
+.project-id-mini svg { width: 14px; height: 14px }
+.project-id-mini:hover, .project-id-mini.copied { color: var(--accent) }
+.card-footer { justify-content: space-between; border-top: 1px solid var(--border-color); padding-top: 12px }
+.view-detail { margin-left: -8px; padding-inline: 8px }
+@media (max-width: 680px) {
+  .project-card { padding: 16px; gap: 12px }
+  .project-id-mini { min-height: 40px }
+}
 </style>

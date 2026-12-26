@@ -243,7 +243,7 @@ class AccessTests(unittest.TestCase):
         _, wrong_id = self.issue("worker", self.other)
         self.assertEqual(worker.get("/api/projects").status_code, 403)
         task = lead.post(
-            "/api/tasks", json=dict(title="A", goal="B", projectId=self.project)
+            "/api/tasks", json=dict(title="A", goal="B", projectId=self.project, executionMode="agent")
         ).json["data"]
         path = "/api/tasks/" + task["id"]
         actions = path + "/actions"

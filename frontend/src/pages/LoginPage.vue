@@ -1,10 +1,10 @@
 <template>
-  <div class="login-page">
+  <main class="login-page">
     <div class="login-container">
       <header class="login-header">
-        <div class="brand"><img src="/res/icon-black.png" alt="">PilotDeck</div>
+        <div class="brand"><FlightScene /><img src="/res/icon-black.png" alt=""><span>PilotDeck</span></div>
         <h1 class="login-title">登录工作台</h1>
-        <p class="login-subtitle">跟进 Agent 任务，处理审批，查看交付成果。</p>
+        <p class="login-subtitle">跟进 Agent 任务、处理审批、验收成果。</p>
         <p v-if="destination" class="destination">登录后继续查看{{ destination }}</p>
       </header>
 
@@ -51,23 +51,26 @@
           class="login-button"
           :disabled="isLoading"
         >
-          <span v-if="!isLoading">登录</span>
+          <span v-if="!isLoading">登录 <DeckIcon name="arrow" /></span>
           <span v-else>登录中...</span>
         </button>
       </form>
 
       <div class="login-footer">
-        <p class="hint">请使用管理员分配的账号。Agent 使用独立 Token 接入。</p>
+        <p class="hint">使用管理员分配的账号。Agent 通过独立 Token 接入。</p>
       </div>
     </div>
-  </div>
+  </main>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { isTaskView } from '../features/tasks/model'
 import { useAuthStore } from '../stores/auth'
 import { login } from '../api/auth'
+import FlightScene from '../components/FlightScene.vue'
+import DeckIcon from '../components/DeckIcon.vue'
 import { ApiError } from '../api/http'
 
 const router = useRouter()
@@ -111,7 +114,7 @@ async function handleLogin() {
     password.value = ''
     const query: Record<string, string> = {}
     const view = route.query.view
-    if (page.value === 'tasks' && (view === 'all' || view === 'owner' || view === 'unassigned')) query.view = view
+    if (page.value === 'tasks' && isTaskView(view)) query.view = view
     for (const key of ['project', 'task']) {
       const value = route.query[key]
       if (typeof value === 'string' && value.length <= 200) query[key] = value
@@ -131,21 +134,25 @@ async function handleLogin() {
 <style scoped>
 .login-page {
   min-height: 100vh;
+  min-height: 100svh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
-  background: var(--bg-gradient);
+  padding: clamp(14px, 3vw, 28px);
+  color: var(--text-primary);
+  background: radial-gradient(ellipse at 50% 0%, var(--wash), transparent 66%), var(--bg-gradient);
 }
 
 .login-container {
   width: 100%;
-  max-width: 420px;
+  max-width: 436px;
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: var(--border-radius);
-  padding: clamp(24px, 5vw, 38px);
-  box-shadow: var(--shadow-md);
+  --inset: clamp(22px, 5vw, 38px);
+  overflow: hidden;
+  padding-bottom: var(--inset);
+  box-shadow: var(--shadow-sm), 0 20px 60px -32px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .login-header {
@@ -154,20 +161,47 @@ async function handleLogin() {
 }
 
 .brand {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
-  justify-content: center;
+  min-height: 94px;
+  padding-inline: calc(var(--inset) - 4px);
+  background: var(--wash);
   gap: 8px;
-  font-size: 20px;
+  letter-spacing: -.035em;
+  font-size: 21px;
   font-weight: 800;
   margin-bottom: 24px;
 }
-.brand img { width: 34px }
-.destination { font-size: 13px; margin: 8px 0 0; color: var(--accent) }
-[data-theme="dark"] .brand img { filter: invert(1) }
+.brand .overview-sky {
+  z-index: -1; width: 69%; height: 100%;
+  mask-image: linear-gradient(90deg,transparent 2%,black 43%);
+}
+@media (max-width: 415px) {
+  .brand { padding-left: 16px; font-size: 19px; min-height: 80px }
+  .brand .overview-sky { width: 61%; mask-image: linear-gradient(90deg,transparent,black 46%) }
+}
+.brand img { width: 38px; height: 38px; object-fit: contain; mix-blend-mode: multiply }
+.login-form, .login-footer { margin-inline: var(--inset) }
+.login-title, .login-subtitle { padding-inline: 14px }
+.destination {
+  display: inline-block;
+  color: var(--accent);
+  background: var(--wash);
+  font-weight: 550;
+  font-size: 13px;
+  padding: 4px 12px;
+  border-radius: 20px;
+  margin: 12px 0 0;
+}
+[data-theme="dark"] .brand img { filter: invert(1); mix-blend-mode: screen }
 .password-field { position: relative }
 .password-field input { padding-right: 68px }
 .password-field button {
+  font-family: inherit;
+  font-size: 14px;
+  border-radius: 7px;
   position: absolute;
   inset: 2px 2px 2px auto;
   padding: 0 13px;
@@ -177,6 +211,7 @@ async function handleLogin() {
   font-weight: 600;
   cursor: pointer;
 }
+.password-field button:hover { background: var(--wash) }
 .login-page button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 
 .login-title {
@@ -188,6 +223,7 @@ async function handleLogin() {
 }
 
 .login-subtitle {
+  text-wrap: balance;
   margin: 0.5rem 0 0;
   font-size: 0.875rem;
   color: var(--text-secondary);
@@ -208,7 +244,7 @@ async function handleLogin() {
 .form-label {
   font-size: 0.875rem;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 .form-input {
@@ -216,17 +252,17 @@ async function handleLogin() {
   padding: 0.75rem 1rem;
   font-size: 1rem;
   color: var(--text-primary);
-  background: var(--bg-color);
+  background: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: var(--border-radius-sm);
-  transition: all 0.2s;
+  border-radius: 9px;
+  transition: border-color .15s, box-shadow .15s;
   font-family: inherit;
 }
 
 .form-input:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--primary-glow);
+  box-shadow: 0 0 0 3px var(--wash);
 }
 
 .form-input:disabled {
@@ -247,38 +283,36 @@ async function handleLogin() {
   border-radius: var(--border-radius-sm);
 }
 
+.login-button span { display: inline-flex; align-items: center; gap: 7px }
 .login-button {
+  margin-top: 4px;
   width: 100%;
   padding: 0.875rem 1.5rem;
   font-size: 1rem;
   font-weight: 600;
-  color: var(--card-bg);
+  color: var(--accent-on);
   background: var(--accent);
   border: none;
-  border-radius: var(--border-radius-sm);
+  border-radius: 9px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: filter .15s, box-shadow .15s;
   font-family: inherit;
 }
 
 .login-button:hover:not(:disabled) {
   filter: brightness(.92);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-md);
-}
-
-.login-button:active:not(:disabled) {
-  transform: translateY(0);
+  box-shadow: var(--shadow-sm);
 }
 
 .login-button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
-  transform: none;
 }
 
 .login-footer {
-  margin-top: 24px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-color);
   text-align: center;
 }
 
@@ -286,6 +320,13 @@ async function handleLogin() {
   text-wrap: balance;
   margin: 0;
   font-size: 0.8125rem;
-  color: var(--text-secondary);
+  color: var(--muted);
+}
+
+@media (max-height: 680px) {
+  .brand, .login-header { margin-bottom: 16px }
+  .brand { min-height: 68px }
+  .login-form { gap: 12px }
+  .login-footer { margin-top: 16px; padding-top: 12px }
 }
 </style>

@@ -30,7 +30,8 @@ def seed():
     research = cli("project", name="用户研究")["id"]
 
     def new(title, goal, pid=project, priority="medium", **other):
-        return cli("create", title=title, goal=goal, projectId=pid, priority=priority, **other)
+        return cli("create", title=title, goal=goal, projectId=pid, priority=priority,
+                   executionMode="agent", **other)
 
     def start(task):
         t = cli("act", task["id"], action="assign", agent="编辑", sessionId="demo-editor",
@@ -213,7 +214,7 @@ def check_workspaces(page, base, project, output):
 
 def check_missing_session(page, base):
     pid = cli("project", name="尚无执行方的项目")["id"]
-    task = cli("create", title="核实会话范围", goal="确认接收人", projectId=pid)
+    task = cli("create", executionMode="agent", title="核实会话范围", goal="确认接收人", projectId=pid)
     candidate = dict(sessionId="demo", agent="校对", responsibility="审核", status="candidate")
     response = page.request.put(base + "/api/tasks/workspaces/" + pid, data=dict(
         version=0, workspace="/work", notesPath="notes", codexProjectId="pending",
@@ -234,7 +235,8 @@ def check_missing_session(page, base):
 def check_long_approval(page, base, project):
     requests = []
     for title in ("核对摘要", "核对图表"):
-        task = cli("create", title=title, goal="核实授权", projectId=project, priority="urgent")
+        task = cli("create", title=title, goal="核实授权", projectId=project, priority="urgent",
+                   executionMode="agent")
         cli("act", task["id"], action="request", version=1, kind="单次核对",
             detail=title + "\n" + "仅核对匿名样本数据。\n" * 32, resume="核实范围后继续")
         requests.append(task)
@@ -268,6 +270,102 @@ def check_long_approval(page, base, project):
     assert not page.locator(".task-row").filter(has_text="核对图表").count()
 
 
+def check_execution_modes(page, base, project):
+    page.set_viewport_size(dict(width=1440, height=900))
+    page.goto(base + "/tasks")
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+
+    button("新建任务").click()
+    dialog = page.locator("dialog")
+    assert dialog.locator('input[name="executionMode"][value="owner"]').is_checked()
+    title = "确认线下访谈时间"
+    dialog.get_by_label("任务标题").fill(title)
+    dialog.get_by_label("目标").fill("与参与人确认下周访谈安排")
+    dialog.locator('[name="executionReason"]').fill("需要本人当面确认")
+    dialog.get_by_label("所属项目").select_option(project)
+    dialog.locator(".primary").click()
+    page.locator("#task-heading").filter(has_text=title).wait_for()
+    article = page.locator("article")
+    assert "需要本人当面确认" in article.inner_text()
+    assert not article.get_by_role("button", name="委派", exact=True).count()
+    page.goto(base + "/tasks")
+    page.locator(".mine-link").click()
+    page.wait_for_url("**/tasks?view=mine")
+    page.reload()
+    row = page.locator(".task-row").filter(has_text=title)
+    row.wait_for()
+    assert page.locator(".task-row").count() == 1
+    assert len(cli("round")["queues"]["ownerExecution"]) == 1
+    page.set_viewport_size(dict(width=390, height=844))
+    row.click()
+    button("记录进度").click()
+    form = article.locator("form")
+    form.locator('[name="detail"]').fill("已确认周五上午有空")
+    form.locator('[name="next"]').fill("确认会议室")
+    form.get_by_role("button", name="保存进度").click()
+    article.get_by_text("我的进度", exact=True).wait_for()
+    assert "确认会议室" in article.inner_text()
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    # Switch from the all-tasks list so both modes remain visible after saving.
+    page.goto(base + "/tasks?view=all")
+    row.click()
+    for action, reason in [("交给 Agent 推进", "时间已确认，请整理纪要"), ("改由我推进", "由本人复核现场记录")]:
+        button(action).click()
+        form.locator('[name="detail"]').fill(reason)
+        form.get_by_role("button", name="确认" + action).click()
+        article.get_by_text(reason, exact=False).first.wait_for()
+    button("标记为已完成").click()
+    form.get_by_label("完成说明").fill("现场安排确认完毕")
+    form.get_by_role("button", name="确认完成并生成报告").click()
+    article.locator(".report").get_by_text("现场安排确认完毕", exact=True).wait_for()
+    page.goto(base + "/tasks?view=mine")
+    page.get_by_text("没有需要你亲自推进的任务", exact=True).wait_for()
+
+    # Supervisor handoff from a local checklist to the personal workspace.
+    with TemporaryDirectory() as folder:
+        note = Path(folder) / "sample.md"
+        note.write_text("- [ ] [Owner] 决定下期访谈主题", encoding="utf-8")
+        candidate = cli("round", str(note))["checklist"][0]
+        snapshot = cli("create", title=candidate["title"], goal="选出两组话题", projectId=project,
+                       executionMode=candidate["executionMode"], executionReason=candidate["executionReason"],
+                       sourceKey=candidate["sourceKey"], sourceDigest=candidate["sourceDigest"])
+        result = cli("round", str(note))
+        assert result["queues"]["ownerExecution"] == [snapshot["id"]]
+        assert result["recommended"] != snapshot["id"]
+    page.goto(base + "/workspaces?project=" + project)
+    page.locator('[data-queue="ownerExecution"]').click()
+    card = page.locator(".queue .attention")
+    card.filter(has_text=candidate["title"]).click()
+    page.locator("#task-heading").filter(has_text=candidate["title"]).wait_for()
+    button("记录进度").wait_for()
+    assert candidate["executionReason"] in article.inner_text()
+
+
+def check_project_overview(page, base):
+    for view, count in (("active", 1), ("done", 1), ("owner", 2), ("all", 6)):
+        stat = page.locator(f".totals .total-{view}")
+        assert stat.locator("strong").inner_text() == str(count)
+        stat.focus()
+        stat.press("Enter")
+        page.wait_for_url(base + "/tasks?view=" + view)
+        page.reload()
+        page.locator(".task-row").first.wait_for()
+        assert page.locator(".task-row").count() == count
+        page.get_by_role("link", name="按项目", exact=True).click()
+    page.locator(".quick-task").filter(has_text="导出后台阅读数据").click()
+    page.locator("#task-heading").filter(has_text="导出后台阅读数据").wait_for()
+    assert page.locator('nav button[aria-pressed=true]').inner_text().startswith("待我处理")
+    page.go_back()
+    page.locator(".project-group").first.wait_for()
+    for width in (320, 390, 768, 1024, 1366):
+        page.set_viewport_size(dict(width=width, height=850))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.locator(".totals a").evaluate_all(
+            "links => links.every(link => link.clientWidth >= link.scrollWidth)"
+        )
+
+
 def inspect(page, base, project, output):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -277,6 +375,7 @@ def inspect(page, base, project, output):
     cards = page.locator(".project-group")
     cards.nth(1).wait_for()
     assert cards.count() == 2
+    check_project_overview(page, base)
     studio = cards.filter(has_text="内容工作室")
     assert "4 项任务" in studio.inner_text() and "1 待我处理" in studio.inner_text()
     page.get_by_label("搜索项目", exact=True).fill("内容")
@@ -429,7 +528,8 @@ def inspect(page, base, project, output):
     page.set_viewport_size(dict(width=390, height=920))
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     page.locator(".controls .primary").click()
-    page.locator("dialog input").fill("跟进选题")
+    page.locator("dialog").get_by_label("任务标题").fill("跟进选题")
+    page.locator('dialog input[name="executionMode"][value="agent"]').check()
     page.locator("dialog textarea").first.fill("核对来源")
     page.locator("dialog .primary").click()
     page.get_by_text("查看原任务", exact=True).wait_for()
@@ -447,7 +547,7 @@ def inspect(page, base, project, output):
     page.locator("article .todo").wait_for()
     check_agent_access(page, base, project, output)
     check_workspaces(page, base, project, output)
-    task = cli("create", title="示例仓库上线", goal="核实发布情况")
+    task = cli("create", executionMode="agent", title="示例仓库上线", goal="核实发布情况")
     page.goto(base + "/tasks?task=" + task["id"])
     page.set_viewport_size(dict(width=390, height=920))
     page.get_by_role("button", name="补充说明", exact=True).click()
@@ -477,13 +577,14 @@ def inspect(page, base, project, output):
     assert not page.get_by_role("button", name="修订报告", exact=True).count()
     page.get_by_role("button", name="返回最新版").click()
     page.locator(".report h2").filter(has_text="已验收上线").wait_for()
-    page.goto(base + "/tasks?task=" + cli("create", title="已发布的公告", goal="核对历史")["id"])
+    page.goto(base + "/tasks?task=" + cli("create", executionMode="agent", title="已发布的公告", goal="核对历史")["id"])
     page.get_by_role("button", name="标记为已完成", exact=True).click()
     form.get_by_label("完成说明").fill("已完成，不再执行")
     form.get_by_role("button", name="确认完成并生成报告").click()
     page.locator("article .report").get_by_text("已完成，不再执行", exact=True).wait_for()
     check_missing_session(page, base)
     check_long_approval(page, base, project)
+    check_execution_modes(page, base, project)
     page.get_by_role("button", name="更多操作", exact=True).click()
     page.get_by_role("button", name="退出", exact=True).click()
     page.wait_for_url(base + "/login")

@@ -1,5 +1,6 @@
 """Run the installed Skill against an isolated loopback server and temporary DB."""
 
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -74,6 +75,364 @@ class SkillTests(unittest.TestCase):
         self.assertEqual(self.run_cli("scan", str(note), "--count"), 1)
         self.cli = self.skill / "scripts/tasks.py"
         self.assertEqual(self.run_cli("scan", str(note))[0]["title"], "复核 ^key")
+
+    def test_execution_hints_and_stable_sources(self):
+        from hashlib import sha256
+
+        note = self.root / "check.md"
+        original = "# 工作\n- [ ] 资料\n  - [ ] 核对表格\n  - [ ] 核对摘要 ^stable\n"
+        note.write_text(original, encoding="utf-8")
+        previous = self.run_cli("scan", str(note))
+        namespace = os.path.normcase(str(note.resolve()))
+        for item, identity in zip(
+            previous,
+            (
+                [namespace, ["工作"], "资料"],
+                [namespace, ["工作", "资料"], "核对表格"],
+                [namespace, "stable"],
+            ),
+        ):
+            self.assertEqual(
+                item["sourceKey"],
+                sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest(),
+            )
+            digest = json.dumps([item["context"], item["original"]], ensure_ascii=False)
+            self.assertEqual(item["sourceDigest"], sha256(digest.encode()).hexdigest())
+
+        changed = original.replace("资料", "[oWneR] 资料").replace(
+            "核对表格", "【智能体】核对表格"
+        )
+        note.write_text(changed, encoding="utf-8")
+        for old, new in zip(previous, self.run_cli("scan", str(note))):
+            self.assertEqual(old["sourceKey"], new["sourceKey"])
+            self.assertEqual(old["sourceDigest"], new["sourceDigest"])
+            self.assertNotEqual(old["sourceDigest"], new["legacySourceDigest"])
+            self.assertEqual(new["executionMode"], "owner")
+            self.assertEqual(new["original"], changed.splitlines()[new["line"] - 1])
+
+        entries = [
+            ("[aGeNt] 整理月报", "agent", True),
+            ("[代理] 核对周报", "agent", True),
+            ("[本人] 阅读周报", "owner", True),
+            ("[Agent] [Owner] 核对任务", "owner", True),
+            ("[Agent] 请先登录并审批", "owner", True),
+            ("[Agent] 服务端由本人负责", "owner", True),
+            ("[Agent] 目标不明确，待补充", "owner", True),
+            ("[Agent] Missing permission", "owner", True),
+            ("整理月度清单", "owner", False),
+            ("只读核对已授权的本地附件，输出差异表", "agent", False),
+            ("[Agent](local.md) 不是主导标记", "owner", False),
+        ]
+        text = "\n".join("- [ ] " + title for title, _, _ in entries)
+        note.write_text(text, encoding="utf-8")
+        rows = self.run_cli("scan", str(note))
+        self.assertEqual(len(entries), len(rows))
+        for item, (_, mode, explicit) in zip(rows, entries):
+            self.assertEqual(item["executionMode"], mode, item["original"])
+            self.assertEqual(item["executionExplicit"], explicit)
+            self.assertTrue(item["executionReason"] and item["executionNext"])
+        self.assertEqual(note.read_text(encoding="utf-8"), text)
+
+    def test_round_requires_server_execution_support(self):
+        spec = importlib.util.spec_from_file_location(
+            "local_tasks", CLI.with_name("tasks.py")
+        )
+        local = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(local)
+        for queues, fields in (
+            ({}, {"executionMode": "agent"}),
+            ({"ownerExecution": []}, {}),
+            ({"ownerExecution": []}, {"executionMode": "unknown"}),
+        ):
+            snapshot = dict(
+                tasks=[dict(id="opaque", state="todo", **fields)],
+                queues=dict(ready=["opaque"], notify=["opaque"], **queues),
+                recommended="opaque",
+                checklist=[{"executionMode": "agent"}],
+            )
+            local.filter_round(snapshot)
+            self.assertFalse(snapshot["executionSupported"])
+            self.assertIsNone(snapshot["recommended"])
+            self.assertEqual(snapshot["queues"]["notify"], [])
+            self.assertEqual(snapshot["checklist"][0]["executionMode"], "owner")
+        for queues, supported in (({}, False), ({"ownerExecution": []}, True)):
+            snapshot = dict(tasks=[], queues=dict(ready=[], **queues))
+            local.filter_round(snapshot)
+            self.assertEqual(snapshot["executionSupported"], supported)
+
+    def test_owner_control_and_recommendation(self):
+        self.start_server()
+        self.env["PILOTDECK_TOKEN"] = self.issue("supervisor")["token"]
+        pid = self.run_cli("project", body={"name": "Studio"})["id"]
+        default = self.run_cli(
+            "create",
+            "--project",
+            pid,
+            body=dict(title="确认目标", goal="确定范围", priority="urgent"),
+        )
+        self.assertEqual(default["executionMode"], "owner")
+        self.assertIsNone(self.run_cli("recommend"))
+        self.run_cli("handoff", default["id"], body={}, error="Owner")
+        agent = self.run_cli(
+            "create",
+            "--project",
+            pid,
+            body=dict(
+                title="整理附件",
+                goal="汇总反馈",
+                executionMode="agent",
+                executionReason="已获只读授权",
+            ),
+        )
+        self.assertEqual(self.run_cli("recommend")["id"], agent["id"])
+        changed = self.run_cli(
+            "act",
+            agent["id"],
+            body=dict(
+                action="changeExecution",
+                executionMode="owner",
+                version=1,
+                detail="需要本人确认来源",
+            ),
+        )
+        self.assertEqual(changed["executionMode"], "owner")
+        self.assertEqual(changed["executionReason"], "需要本人确认来源")
+        self.assertIsNone(self.run_cli("recommend"))
+        self.assertEqual(
+            set(self.run_cli("round")["queues"]["ownerExecution"]),
+            {default["id"], agent["id"]},
+        )
+        for action in ("ownerProgress", "changeExecution"):
+            self.run_cli(
+                "act",
+                agent["id"],
+                body=dict(
+                    action=action, executionMode="agent", version=2, detail="test"
+                ),
+                error="HTTP 403",
+            )
+
+    def test_marker_only_handover_and_legacy_server_guard(self):
+        self.start_server()
+        self.env["PILOTDECK_TOKEN"] = self.issue("supervisor")["token"]
+        pid = self.run_cli("project", body={"name": "Studio"})["id"]
+        note = self.root / "private-local.md"
+        title = "只读核对已授权的本地调查表，输出差异清单"
+
+        def source(tag="", parent="", suffix=""):
+            note.write_text(
+                f"- [ ] {parent}周报\n  - [ ] {tag}{title}{suffix} ^weekly\n",
+                encoding="utf8",
+            )
+            return self.run_cli("round", str(note))
+
+        item = source()["checklist"][1]
+        body = dict(
+            projectId=pid,
+            title=title,
+            goal="核对差异",
+            sourceKey=item["sourceKey"],
+            sourceDigest=item["sourceDigest"],
+            executionMode="agent",
+        )
+        unsupported = dict(queues=dict(ready=[]), tasks=[], workspaces=[])
+        with patch(
+            "server.mypm.tasks.routes.supervisor_round", return_value=unsupported
+        ):
+            self.assertFalse(self.run_cli("round", str(note))["executionSupported"])
+            self.run_cli(
+                "create", body={**body, "executionMode": "owner"}, error="已停止建档"
+            )
+        self.assertEqual(self.run_cli("tasks"), [])
+        tid = self.run_cli("create", body=body)["id"]
+        self.assertEqual(source()["recommended"], tid)
+        for snapshot in (source("[Owner] "), source("[Agent] ", "[本人] ")):
+            self.assertEqual(snapshot["checklist"][1]["match"], "tracked")
+            self.assertIsNone(snapshot["recommended"])
+            self.assertIn(tid, snapshot["queues"]["ownerExecution"])
+        self.run_cli(
+            "act",
+            tid,
+            body=dict(
+                action="changeExecution",
+                version=1,
+                executionMode="owner",
+                detail="由本人先核对调查范围",
+            ),
+        )
+        self.assertIsNone(source("[Agent] ")["recommended"])
+        self.assertEqual(
+            self.owner.post(
+                f"/api/tasks/{tid}/actions",
+                json=dict(
+                    action="changeExecution",
+                    version=2,
+                    executionMode="agent",
+                    detail="已核实范围，交回执行方",
+                ),
+            ).status_code,
+            200,
+        )
+        resumed = source("[Agent] ")
+        self.assertEqual(resumed["recommended"], tid)
+        self.assertEqual(resumed["checklist"][1]["match"], "tracked")
+        edited = source("[Agent] ", suffix="及统计结果")
+        self.assertEqual(edited["checklist"][1]["match"], "changed")
+        self.assertIsNone(edited["recommended"])
+        self.assertEqual(len(self.run_cli("tasks")), 1)
+
+    def test_verified_context_only_resolves_soft_gaps(self):
+        self.start_server()
+        self.env["PILOTDECK_TOKEN"] = self.issue("supervisor")["token"]
+        pid = self.run_cli("project", body={"name": "Studio"})["id"]
+        note = self.root / "inputs.md"
+        text = (
+            "- [ ] 整理素材清单 ^materials\n"
+            "- [ ] 核对表格\n"
+            "- [ ] 登录账户\n"
+            "- [ ] [Owner] 复核月报\n"
+            "- [ ] [Owner] [Agent] 汇总摘要\n"
+            "- [ ] [Agent] 输入数据缺失\n"
+        )
+        note.write_text(text, encoding="utf8")
+        rows = self.run_cli("scan", str(note))
+        self.assertEqual(
+            [entry["executionNeedsReview"] for entry in rows],
+            [True, True, False, False, False, False],
+        )
+        ids = []
+        proof = "主管已核实授权与范围，只读核对本周数据，交付差异表。"
+        for i, item in enumerate(rows):
+            task = self.run_cli(
+                "create",
+                "--project",
+                pid,
+                body=dict(
+                    title=item["title"],
+                    goal="核查",
+                    sourceKey=item["sourceKey"],
+                    sourceDigest=item["sourceDigest"],
+                    executionMode="agent",
+                    executionReason="" if i == 1 else proof,
+                ),
+            )
+            ids.append(task["id"])
+        snapshot = self.run_cli("round", str(note))
+        self.assertEqual(snapshot["queues"]["ready"], ids[:1])
+        self.assertEqual(set(snapshot["queues"]["ownerExecution"]), set(ids[1:]))
+        first = snapshot["checklist"][0]
+        self.assertEqual(first["executionMode"], "agent")
+        self.assertEqual(first["sourceExecutionMode"], "owner")
+        self.assertEqual(first["executionReason"], proof)
+        self.assertFalse(first["executionNeedsReview"])
+        self.assertTrue(snapshot["checklist"][1]["executionNeedsReview"])
+        for revised in (
+            text.replace("整理素材清单", "整理新一批素材清单"),
+            text.replace("整理素材清单", "[Owner] 整理素材清单"),
+            text + "- [ ] 再核对 ^materials\n",
+        ):
+            note.write_text(revised, encoding="utf8")
+            self.assertIsNone(self.run_cli("round", str(note))["recommended"])
+
+        # A pre-existing Agent task can gain context without a new task or mode change.
+        note.write_text(text, encoding="utf8")
+        assessment = dict(action="assess", detail="核对资料范围", executionReason=proof, version=1)
+        self.run_cli("act", ids[1], body=dict(assessment, finding="uncertain"), error="HTTP 400")
+        checked = self.run_cli("act", ids[1], body=dict(assessment, finding="open"))
+        self.assertEqual(checked["executionMode"], "agent")
+        self.assertEqual(checked["executionReason"], proof)
+        self.assertEqual(self.run_cli("round", str(note))["queues"]["ready"], ids[:2])
+        note.write_text(text.replace("核对表格", "[Owner] 核对表格"), encoding="utf8")
+        self.assertEqual(self.run_cli("round", str(note))["queues"]["ready"], ids[:1])
+
+    def test_round_source_holds_and_legacy_identity(self):
+        self.start_server()
+        self.env["PILOTDECK_TOKEN"] = self.issue("supervisor")["token"]
+        pid = self.run_cli("project", body={"name": "Studio"})["id"]
+        note = self.root / "local.md"
+        lines = [
+            "[Owner] 保留给本人",
+            "[Agent] 整理汇报提纲",
+            "[Agent] 核对旧键",
+            "[Agent] 汇总明细 ^anchor",
+            "[Agent] 校对副本",
+            "[Agent] 待匹配资料",
+            "[Agent] 汇总主表",
+            "[Agent] 核对手册",
+            "[Agent] 检查数据源",
+            "[Agent] 复核质量",
+            "[Agent] 校对附录",
+        ]
+
+        def save(entries):
+            note.write_text(
+                "\n".join("- [ ] " + line for line in entries), encoding="utf-8"
+            )
+
+        save(lines)
+        rows = self.run_cli("scan", str(note))
+        ids = []
+        for i, item in enumerate(rows):
+            key = item["legacySourceKey"] if i == 2 else item["sourceKey"]
+            if i == 9:
+                key = "historical-key-other-path"
+            created = self.run_cli(
+                "create",
+                "--project",
+                pid,
+                body=dict(
+                    title=item["title"],
+                    goal="verify",
+                    sourceKey=key,
+                    sourceDigest=""
+                    if i == 5
+                    else (
+                        item["legacySourceDigest"] if i == 2 else item["sourceDigest"]
+                    ),
+                    executionMode="owner" if i == 1 else "agent",
+                    priority="low" if i == 6 else "high",
+                ),
+            )
+            ids.append(created["id"])
+        # Historical assigned item has no notification yet.
+        self.run_cli(
+            "act",
+            ids[7],
+            body=dict(action="assign", version=1, sessionId="demo", agent="editor"),
+        )
+        lines[3] = "[Owner] 汇总明细 ^anchor"
+        lines[7] = "[Owner] 核对手册"
+        lines[8] = "[Owner] 检查数据源"
+        lines[10] = "[Owner] 校对附录"
+        save(lines + ["[Owner] 校对副本"])
+        before = note.read_bytes()
+        snapshot = self.run_cli("round", str(note))
+        self.assertEqual(note.read_bytes(), before)
+        self.assertTrue(snapshot["executionSupported"])
+        self.assertEqual(len(snapshot["tasks"]), len(ids))
+        local = snapshot["checklist"]
+        self.assertEqual(local[0]["executionMode"], "owner")
+        self.assertEqual(local[1]["sourceExecutionMode"], "agent")
+        self.assertEqual(local[1]["serviceExecutionMode"], "owner")
+        self.assertEqual(local[1]["executionMode"], "owner")
+        self.assertEqual(local[2]["taskId"], ids[2])
+        self.assertEqual(local[3]["match"], "tracked")
+        self.assertEqual(local[3]["executionMode"], "owner")
+        self.assertEqual(local[4]["match"], "duplicate")
+        self.assertEqual(local[5]["match"], "unverified")
+        self.assertEqual(local[9]["match"], "possible_duplicate")
+        self.assertEqual(local[9]["candidateTaskIds"], [ids[9]])
+        self.assertEqual(snapshot["recommended"], ids[2])
+        self.assertEqual(snapshot["queues"]["ready"], [ids[2], ids[6]])
+        self.assertEqual(snapshot["queues"]["notify"], [])
+        self.assertEqual(
+            set(snapshot["queues"]["ownerExecution"]), set(ids) - {ids[2], ids[6]}
+        )
+        save([])
+        held = self.run_cli("round", str(note))
+        self.assertIsNone(held["recommended"])
+        self.assertIn(ids[2], held["queues"]["sourceReview"])
+        self.assertEqual(self.run_cli("round")["queues"]["notify"], [ids[7]])
 
     def test_local_guards(self):
         self.run_cli("whoami", error="PILOTDECK_TOKEN")
@@ -155,6 +514,7 @@ class SkillTests(unittest.TestCase):
             pid,
             body=dict(
                 title="published",
+                executionMode="agent",
                 goal="verify",
                 sourceKey=item["sourceKey"],
                 sourceDigest=item["sourceDigest"],
@@ -205,7 +565,10 @@ class SkillTests(unittest.TestCase):
         self.env["PILOTDECK_TOKEN"] = self.issue("supervisor")["token"]
         pid = self.run_cli("project", body={"name": "A"})["id"]
         tid = self.run_cli(
-            "create", "--project", pid, body=dict(title="test", goal="review")
+            "create",
+            "--project",
+            pid,
+            body=dict(title="test", goal="review", executionMode="agent"),
         )["id"]
         self.run_cli(
             "act", tid, body=dict(action="assign", version=1, sessionId="a", agent="a")
@@ -262,7 +625,7 @@ class SkillTests(unittest.TestCase):
             "create",
             "--project",
             project,
-            body={"title": "Analysis", "goal": "Compare"},
+            body={"title": "Analysis", "goal": "Compare", "executionMode": "agent"},
         )
         tid = task["id"]
         self.assertEqual(self.run_cli("recommend")["id"], tid)

@@ -20,7 +20,8 @@
         </div>
         <div class="header-meta">
           <span class="time">{{ formattedTime }}</span>
-          <button class="btn-icon toggle-btn">
+          <button class="btn-icon toggle-btn" :aria-expanded="isExpanded"
+            :aria-label="(isExpanded ? '收起记录 · ' : '展开记录 · ') + itemTitle">
             {{ isExpanded ? '−' : '+' }}
           </button>
         </div>
@@ -166,7 +167,7 @@ async function copyItemJson() {
 <style scoped>
 .timeline-item {
   position: relative;
-  padding-left: 24px;
+  padding-left: 34px;
   margin-bottom: 16px;
 }
 
@@ -238,7 +239,6 @@ async function copyItemJson() {
   justify-content: space-between;
   align-items: center;
   cursor: pointer;
-  background: rgba(var(--bg-secondary), 0.3);
 }
 
 .timeline-header:hover {
@@ -253,8 +253,8 @@ async function copyItemJson() {
 }
 
 .type-badge {
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 650;
   text-transform: uppercase;
   padding: 2px 6px;
   border-radius: 4px;
@@ -381,5 +381,14 @@ async function copyItemJson() {
 
 .btn-text:hover {
   color: var(--primary-color);
+}
+
+@media (max-width: 600px) {
+  .timeline-header { flex-direction: column; align-items: stretch; padding: 12px 12px 6px }
+  .header-main { gap: 8px; align-items: flex-start }
+  .header-meta { justify-content: space-between; margin-top: 4px }
+  .title { white-space: normal; overflow-wrap: anywhere }
+  .toggle-btn { width: 38px; height: 38px }
+  .timeline-body { padding: 12px }
 }
 </style>

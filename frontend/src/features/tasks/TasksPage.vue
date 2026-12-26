@@ -3,10 +3,12 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import DeckIcon from '../../components/DeckIcon.vue'
 import { createTask } from './api'
+import { isTaskView } from './model'
 import type { TaskSnapshot, TaskIdentity, NewTask } from './model'
-import { time, priorities, states, taskStatus, taskPreview, taskActionLabel, needsOwner } from './presentation'
+import { time, priorities, states, taskStatus, taskPreview, taskActionLabel, needsOwner, inMyQueue, isPersonal, executionLabel } from './presentation'
 import { useTaskBoard } from './useTaskBoard'
 import { useTaskFilters } from './useTaskFilters'
+import FlightScene from '../../components/FlightScene.vue'
 import ConsoleHeader from '../../components/ConsoleHeader.vue'
 import TaskDetail from './TaskDetail.vue'
 import ProjectTaskOverview from './ProjectTaskOverview.vue'
@@ -19,16 +21,20 @@ const { bucket, state, search, sort, tabs, matching, visible, recommended, distr
 const busy = ref(false)
 const filtersOpen = ref(false)
 const projectSearch = ref('')
+const mineCount = computed(() => tasks.value.filter(inMyQueue).length)
+const entryBucket = computed(() => isTaskView(view.value) && view.value !== 'unassigned' ? view.value : 'all')
+const availableStages = computed(() => Object.entries(states).filter(([key]) =>
+  key === state.value || distribution.value.has(key as keyof typeof states)))
 const projectHome = computed(() => view.value === 'projects')
 const hasProjectsOrTasks = computed(() => projects.value.length || tasks.value.length)
 let projectScroll = 0
 watch([view, project], ([current], [previous]) => {
   if (previous === 'projects') projectScroll = window.scrollY
-  bucket.value = current === 'owner' ? 'owner' : 'all'
+  bucket.value = entryBucket.value
   resetFilters()
   if (current !== 'projects') window.scrollTo({ top: 0 })
 })
-if (view.value === 'owner') bucket.value = 'owner'
+bucket.value = entryBucket.value
 watch(() => projectHome.value && !loading.value, async ready => {
   if (!ready) return
   await nextTick()
@@ -44,7 +50,10 @@ function returnToList() {
   })
 }
 const dialog = ref<HTMLDialogElement>()
-const emptyTaskDraft = (): NewTask => ({ area: '', title: '', goal: '', acceptance: '', priority: 'medium', projectId: '', parentId: '' })
+const emptyTaskDraft = (): NewTask => ({
+  executionMode: 'owner', executionReason: '',
+  area: '', title: '', goal: '', acceptance: '', priority: 'medium', projectId: '', parentId: '',
+})
 const draft = ref(emptyTaskDraft())
 function taskProject(task: TaskIdentity) {
   return !task.projectId && task.state === 'done' ? '未关联项目' : projectName(task.projectId)
@@ -52,9 +61,10 @@ function taskProject(task: TaskIdentity) {
 const attention = computed(() => visible.value.filter(needsOwner))
 const firstDecision = computed(() => attention.value[0])
 const nextDecision = computed(() => attention.value.find(t => t.id !== selected.value?.id))
-const needsCheck = computed(() => visible.value.filter(t => t.mappingChanged || needsFollowup(t)))
+const needsCheck = computed(() => visible.value.filter(t => !isPersonal(t) && (t.mappingChanged || needsFollowup(t))))
 const suggestion = computed(() => firstDecision.value || (bucket.value === 'all' && recommended.value) || needsCheck.value[0] || visible.value[0])
 const nextStep = computed(() => {
+  if (bucket.value === 'mine') return '我来推进 · ' + visible.value.length + ' 项'
   if (firstDecision.value) return '待我处理 · ' + attention.value.length + ' 项'
   if (suggestion.value === recommended.value) return '建议优先安排'
   if (suggestion.value?.mappingChanged) return '请核对执行会话'
@@ -72,7 +82,7 @@ function openRelatedTask(id: string) {
   if (!visible.value.some(task => task.id === id)) {
     bucket.value = 'all'
     resetFilters()
-    if (view.value === 'owner') return navigate(null, id)
+    if (entryBucket.value !== 'all') return navigate(null, id)
   }
   openTask(id)
 }
@@ -81,8 +91,9 @@ function resetFilters() {
 }
 function setTab(key: string) {
   taskList.value?.scrollTo({ top: 0 })
-  if (!project.value && view.value !== 'unassigned' && (key==='owner' || view.value==='owner')) {
-    navigate(null, undefined, key === 'owner' ? 'owner' : 'all').then(() => {
+  const destination = isTaskView(key) ? key : 'all'
+  if (!project.value && view.value !== 'unassigned' && destination !== entryBucket.value) {
+    navigate(null, undefined, destination).then(() => {
       bucket.value = key
       resetFilters()
     })
@@ -119,12 +130,12 @@ async function saveTask() {
   <div class="deck-tasks" :class="{ viewing: selected }">
     <ConsoleHeader>
       <template #tools>
-        <button :disabled="refreshing" @click="refresh"><DeckIcon name="reload" />刷新</button>
+        <button :disabled="refreshing" @click="refresh" :aria-busy="refreshing"><DeckIcon name="reload" />刷新</button>
       </template>
       <button v-if="tasks.length || (projectHome && projects.length)" class="primary" @click="openTaskForm()"><DeckIcon name="plus" />新建任务</button>
     </ConsoleHeader>
     <main>
-      <section class="overview">
+      <section v-if="!projectHome || (!loading && !hasProjectsOrTasks)" class="overview">
         <div class="row task-heading">
           <template v-if="project || view==='unassigned'">
             <RouterLink class="back-projects" aria-current-value="false" to="/tasks">← 全部项目</RouterLink>
@@ -141,6 +152,11 @@ async function saveTask() {
             <option value="">全部项目</option>
             <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
           </select>
+          <button v-if="!projectHome && tasks.length" class="mine-filter" :class="{ chosen:bucket==='mine' }"
+            :aria-pressed="bucket==='mine'" @click="setTab(bucket==='mine' ? 'all' : 'mine')">
+            <span><DeckIcon :name="bucket==='mine' ? 'check' : 'flag'" /> 我来推进 <b>{{ mineCount }}</b></span>
+            <small v-if="mineCount">已计入待我处理</small>
+          </button>
           <span class="space"></span>
           <RouterLink v-if="project || view==='unassigned'" class="cross-link" aria-current-value="false" to="/tasks?view=all">跨项目任务 →</RouterLink>
           <small v-else-if="tasks.length && !error" class="live">{{ tasks.filter(t=>t.state==='running').length }} 项执行中 · 每 20 秒刷新</small>
@@ -159,28 +175,34 @@ async function saveTask() {
         <button :disabled="refreshing" @click="refresh">重新加载</button>
       </div>
       <ProjectTaskOverview v-if="projectHome && !loading && hasProjectsOrTasks" v-model:search="projectSearch"
-        :projects="projects" :tasks="tasks" />
+        :projects="projects" :tasks="tasks" :tabs="tabs" :offline="!!error" />
       <div v-else-if="!tasks.length && !error && !loading && view==='unassigned'" class="panel empty">
         <h2>没有未归属任务</h2><RouterLink to="/tasks">返回全部项目 →</RouterLink>
       </div>
-      <div v-else-if="!tasks.length && !error && !loading" class="panel welcome">
-        <h2>{{ project ? '这个项目还没有任务' : '把第一件事交给 Agent' }}</h2>
+      <div v-else-if="!tasks.length && !error && !loading" class="welcome">
+        <div class="welcome-start">
+          <FlightScene />
+          <h2>{{ project ? '这个项目还没有任务' : '从第一件事开始' }}</h2>
+          <p>新建一条任务，选定由你推进还是交给 Agent。</p>
+          <div class="row">
+            <button class="primary" @click="openTaskForm()"><DeckIcon name="plus" /> 新建任务</button>
+            <RouterLink :to="{path:'/access',query:{project:project || undefined}}">接入 Agent <DeckIcon name="arrow" /></RouterLink>
+          </div>
+        </div>
         <div class="welcome-flow">
-          <section><small>01　安排任务</small><h3>你定目标，Agent 执行</h3>
-            <button class="primary" @click="openTaskForm()">新建任务</button>
-            <RouterLink :to="{path:'/access',query:{project:project || undefined}}">接入 Agent →</RouterLink>
-            <p>可以先建任务。接入并委派后，Agent 才开始执行。</p>
-          </section>
-          <section><small>02　待我处理</small><h3>需要你决定时再介入</h3><p>确认项目、审批申请或补充说明。</p></section>
-          <section><small>03　交付报告</small><h3>查看成果和验收结果</h3><p>回看执行记录，打开交付的文件和网页。</p></section>
+          <section class="panel"><DeckIcon name="tasks" /><h3>安排任务</h3><p>自己推进时随手记录进度。交给 Agent 时，先选好项目和执行会话。</p></section>
+          <section class="panel"><DeckIcon name="inbox" /><h3>待我处理</h3><p>在这里查看个人待办，确认项目归属，处理登录和审批请求。</p></section>
+          <section class="panel"><DeckIcon name="report" /><h3>交付报告</h3><p>完成后查看成果、执行记录和验证结果，也可以创建后续任务。</p></section>
         </div>
       </div>
-      <div v-else-if="loading" class="empty" role="status">正在加载任务…</div>
+      <div v-else-if="loading" class="loading-board" role="status" aria-label="正在加载任务">
+        <div v-for="n in 4" :key="n" aria-hidden="true"></div>
+      </div>
       <div v-else-if="tasks.length" class="board">
         <section ref="taskList" class="task-list panel">
           <div class="filters" :class="{expanded:filtersOpen}">
             <div class="search-box">
-              <DeckIcon name="search" /><input type="search" v-model="search" placeholder="搜索任务、项目或会话" aria-label="搜索">
+              <DeckIcon name="search" /><input type="search" v-model="search" placeholder="搜索任务、推进人或理由" aria-label="搜索">
             </div>
             <button class="filter-toggle" :aria-expanded="filtersOpen" @click="filtersOpen=!filtersOpen">
               <DeckIcon name="filter" /> {{ filtersOpen ? '收起' : '筛选' }}{{ state || sort!=='smart' ? ' •' : '' }}
@@ -191,7 +213,8 @@ async function saveTask() {
               <option value="updated">最近更新</option>
             </select>
             <select v-model="state" aria-label="按阶段筛选">
-              <option value="">全部阶段</option><option v-for="(label,key) in states" :key="key" :value="key">{{ label }}</option>
+              <option value="">全部阶段</option>
+              <option v-for="[key,label] in availableStages" :key="key" :value="key">{{ label }}</option>
             </select>
           </div>
           <div class="filter-result row" v-if="state || search">
@@ -202,21 +225,23 @@ async function saveTask() {
             :aria-current="selected?.id===t.id ? 'true' : undefined" @click="openTask(t.id)">
             <span class="row">
               <span class="badge" :class="t.lastAction==='clarify' ? '' : t.state">{{ taskStatus(t) }}</span>
-              <small v-if="t.mappingChanged" class="high">会话有变化</small>
+              <small class="lead-label" :class="{personal:isPersonal(t)}">{{ executionLabel(t) }}</small>
+              <small v-if="!isPersonal(t) && t.mappingChanged" class="high">会话有变化</small>
               <small v-else-if="needsFollowup(t)" class="high">24 小时未更新</small>
               <small v-else-if="t.priority==='urgent' || t.priority==='high'" :class="t.priority">{{ t.priority==='urgent' ? '紧急' : '高优先级' }}</small>
               <span class="space"></span><small>{{ time(t.updatedAt).slice(5) }}</small>
             </span>
             <strong>{{ t.title }}</strong>
             <span class="clip task-preview">{{ taskPreview(t) }}</span>
+            <small v-if="t.executionReason && t.executionReason!==taskPreview(t)" class="clip lead-reason">原因 · {{ t.executionReason }}</small>
             <span class="task-foot">
-              <span class="clip task-origin">{{ [t.projectId && taskProject(t), t.agent || t.area].filter(Boolean).join(' · ') || taskProject(t) }}</span>
+              <span class="clip task-origin">{{ [t.projectId && taskProject(t), (!isPersonal(t) && t.agent) || t.area].filter(Boolean).join(' · ') || taskProject(t) }}</span>
               <span class="row-action">{{ taskActionLabel(t) }}<DeckIcon name="right" /></span>
             </span>
           </button>
           <div v-if="!visible.length && !error" class="empty">
             <DeckIcon name="inbox" />
-            <p>{{ search || state ? '没有符合条件的任务' : bucket==='owner' ? '暂无需要你处理的任务' : bucket==='done' ? '验收完成后，报告会出现在这里' : bucket==='queue' ? '暂无审批申请' : '暂无进行中的任务' }}</p>
+            <p>{{ search || state ? '没有符合条件的任务' : bucket==='mine' ? '没有需要你亲自推进的任务' : bucket==='owner' ? '暂无需要你处理的任务' : bucket==='done' ? '验收完成后，报告会出现在这里' : bucket==='queue' ? '暂无审批申请' : '暂无进行中的任务' }}</p>
             <button v-if="bucket!=='all'" @click="setTab('all')">查看全部任务</button>
           </div>
         </section>
@@ -229,6 +254,7 @@ async function saveTask() {
               <span class="space"></span><small>{{ taskProject(suggestion) }}</small>
             </div>
             <h2>{{ suggestion.title }}</h2>
+            <small class="lead-note">{{ executionLabel(suggestion) }}<template v-if="suggestion.executionReason && suggestion.executionReason !== taskPreview(suggestion)"> · {{ suggestion.executionReason }}</template></small>
             <p>{{ taskPreview(suggestion) }}</p>
             <div class="row">
               <button @click="openTask(suggestion.id)">{{ taskActionLabel(suggestion) }} <DeckIcon name="arrow" /></button>
@@ -239,7 +265,7 @@ async function saveTask() {
             <h3>验收结论</h3>
             <button v-for="task in visible" :key="task.id" class="attention" @click="openTask(task.id)">
               <span class="badge done">报告</span>
-              <span>{{ task.reportSummary }}<small>{{ task.title }} · {{ taskProject(task) }}</small></span>
+              <span>{{ task.reportSummary }}<small>{{ task.title }} · {{ executionLabel(task) }} · {{ taskProject(task) }}</small></span>
               <DeckIcon name="right" />
             </button>
           </template>
@@ -250,7 +276,7 @@ async function saveTask() {
               <small v-else>共 {{ matching.length }} 项</small>
             </div>
             <template v-for="(title,key) in states" :key="key">
-              <button v-if="distribution.has(key)" class="meter" :aria-pressed="state===key" @click="state=state===key ? '' : key">
+              <button v-if="distribution.has(key)" class="meter" :data-phase="key" :aria-pressed="state===key" @click="state=state===key ? '' : key">
                 {{ title }}<progress :aria-label="title" :value="distribution.get(key)" :max="matching.length"></progress>
                 {{ distribution.get(key) }}<DeckIcon :name="state===key ? 'check' : 'right'" />
               </button>
@@ -275,7 +301,22 @@ async function saveTask() {
           <button type="button" aria-label="关闭" class="plain" :disabled="busy" @click="dialog?.close()"><DeckIcon name="close" /></button>
         </div>
         <label>任务标题<input required autofocus maxlength="160" v-model="draft.title" placeholder="例如，整理本周读者反馈"></label>
-        <label>目标<textarea required v-model="draft.goal" placeholder="希望 Agent 交付什么？"></textarea></label>
+        <label>目标<textarea required rows="2" v-model="draft.goal" placeholder="希望完成什么？"></textarea></label>
+        <fieldset class="execution-choice">
+          <legend>谁来推进？</legend>
+          <div>
+            <label :class="{ selected: draft.executionMode==='owner' }">
+              <input type="radio" name="executionMode" value="owner" v-model="draft.executionMode">我来推进
+            </label>
+            <label :class="{ selected: draft.executionMode==='agent' }">
+              <input type="radio" name="executionMode" value="agent" v-model="draft.executionMode">Agent 推进
+            </label>
+          </div>
+          <small v-if="draft.executionMode==='owner'">由你记录进度、确认完成，之后可以交给 Agent。</small>
+          <small v-else>由主管安排 Agent 执行。创建任务不会自动发送委派。</small>
+        </fieldset>
+        <label>推进理由（可选）<input name="executionReason" v-model="draft.executionReason" maxlength="4000"
+          :placeholder="draft.executionMode==='owner' ? '例如，需要我本人到场确认' : '例如，可按现有资料整理初稿'"></label>
         <div class="new-task-options">
           <label>所属项目<select :disabled="!!draft.parentId" v-model="draft.projectId">
             <option value="">稍后确认项目</option><option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
@@ -286,7 +327,7 @@ async function saveTask() {
           <label>验收标准<textarea v-model="draft.acceptance" placeholder="如何判断任务已完成？"></textarea></label>
           <label>事项方向<textarea rows="1" maxlength="120" v-model="draft.area" placeholder="例如，内容创作、用户研究"></textarea></label>
         </details>
-        <small>{{ draft.projectId ? '创建后可安排执行会话，不会自动发送委派。' : '创建后可选择或新建项目。' }}</small>
+        <small v-if="!draft.projectId">创建后可选择或新建项目。</small>
         <p v-if="createError" class="field-error" role="alert">{{ createError }}</p>
         <div class="row"><span class="space"></span>
           <button type="button" :disabled="busy" @click="dialog?.close()">取消</button>

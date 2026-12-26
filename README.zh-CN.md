@@ -20,7 +20,7 @@
   <a href="https://github.com/PilotDeckAgentLabs/PilotDeck/stargazers"><img src="https://img.shields.io/github/stars/PilotDeckAgentLabs/PilotDeck?style=social" alt="GitHub Stars" /></a>
 </p>
 
-**PilotDeck** 帮你把创作、推广和调研清单里的想法逐项变成可以验收的成果。一个任务对应一个目标，项目提供执行环境。主管推荐下一项工作，项目会话执行，人类 Owner 处理需要判断或亲自操作的事项。
+**PilotDeck** 帮你把创作、推广和调研清单里的想法逐项变成可以验收的成果。一个任务对应一个目标，项目提供执行环境。每条任务可由你本人推进，也可以由主管推荐、项目会话执行。登录和授权仍由你决定。
 
 打开任务中心，查看现在能推进什么、哪些任务在等你、谁已经接手、上次做到了哪里。交付时直接查看结论、关键步骤、图表和制品，再决定是否启动后续研究、整理或对外触达。模型用量与费用保留为可选的项目统计。
 
@@ -43,6 +43,10 @@ python pilotdeck-skill/scripts/pilotdeck.py whoami
 ```
 
 [安装与身份核对](pilotdeck-skill/references/authentication.md) · [任务协作](pilotdeck-skill/references/tasks.md) · [权限与接口](server/docs/API_REFERENCE.md)
+
+在清单中写 `- [ ] [Owner] 事项` 表示自己推进，写 `- [ ] [Agent] 事项` 表示交给 Agent 评估。未标记时，主管根据目标、约束、资料、授权和验收标准判断。信息不足时交给你。标记本身不授予权限。
+
+在 **我来推进**（`/tasks?view=mine`）查看原因、记录进度、完成并生成报告，或交给 Agent。自动巡检跳过本人任务。API 建档传 `executionMode`（默认 `owner`，委派用 `agent`）和 `executionReason`。旧任务保留原有行为。
 
 在 **工作空间**（`/workspaces`）维护工程目录、笔记路径、Codex 工程和各会话职责。使用 `round 清单.md` 在本地核对高优先级待办与历史报告。定时调用、发送消息、授权后的笔记编辑由宿主执行。详见[主管巡检与存量核查](pilotdeck-skill/references/supervision.md)。
 

@@ -1,9 +1,9 @@
 <template>
-  <div class="modal-overlay" @click.self="$emit('close')">
-    <div class="modal-content detail-modal">
+  <div class="modal-overlay project-dialog" @click.self="$emit('close')">
+    <div role="dialog" aria-labelledby="project-detail-title" class="modal-content detail-modal">
       <div class="modal-header">
         <div class="header-content">
-          <h2>{{ project.name }}</h2>
+          <h2 id="project-detail-title">{{ project.name }}</h2>
           <div class="project-id-row">
             <span class="project-id-label">ID:</span>
             <code class="project-id">{{ project.id }}</code>
@@ -13,30 +13,33 @@
               :class="{ copied: idCopied }"
               :title="idCopied ? '已复制!' : '复制项目ID'"
             >
-              {{ idCopied ? '✓' : '📋' }}
+              <DeckIcon :name="idCopied ? 'check' : 'copy'" />
             </button>
           </div>
         </div>
-        <button @click="$emit('close')" class="btn-close" aria-label="关闭项目详情">×</button>
+        <button @click="$emit('close')" class="btn-close close-btn" aria-label="关闭项目详情">×</button>
       </div>
 
-      <div class="modal-tabs">
+      <div class="modal-tabs" role="group" aria-label="项目信息">
         <button v-if="auth.isOwner" class="tab-btn" @click="$router.push({ path: '/tasks', query: { project: project.id } })">
           项目任务
         </button>
         <button
+          :aria-pressed="activeTab === 'details'"
           :class="['tab-btn', { active: activeTab === 'details' }]"
           @click="activeTab = 'details'"
         >
           项目详情
         </button>
         <button
+          :aria-pressed="activeTab === 'timeline'"
           :class="['tab-btn', { active: activeTab === 'timeline' }]"
           @click="activeTab = 'timeline'; loadTimeline()"
         >
           Agent 时间线
         </button>
         <button
+          :aria-pressed="activeTab === 'orders'"
           :class="['tab-btn', { active: activeTab === 'orders' }]"
           @click="activeTab = 'orders'"
         >
@@ -165,7 +168,7 @@
         </div>
 
         <div v-if="orders.length === 0" class="orders-empty">
-          <div class="empty-icon">🧾</div>
+          <DeckIcon name="report" class="empty-icon" />
           <h3>暂无财务记录</h3>
           <p>可记录研发经费、服务器采购、服务收入等条目。</p>
         </div>
@@ -184,7 +187,7 @@
             </thead>
             <tbody>
               <tr v-for="order in orders" :key="order.id">
-                <td><div class="order-title">{{ order.title }}</div></td>
+                <td class="order-name"><div class="order-title">{{ order.title }}</div></td>
                 <td>
                   <span class="badge" :class="order.kind === 'income' ? 'entry-income' : 'entry-expense'">
                     {{ order.kind === 'income' ? '收入' : '支出' }}
@@ -193,10 +196,10 @@
                 <td :class="order.kind === 'income' ? 'profit' : 'loss'">
                   {{ order.kind === 'income' ? '+' : '-' }}¥{{ formatMoney(order.amount) }}
                 </td>
-                <td>{{ formatDate(order.createdAt) }}</td>
-                <td class="order-note">{{ order.note || '-' }}</td>
-                <td>
-                  <button class="btn btn-danger btn-xs" @click="removeOrder(order.id)">删除</button>
+                <td class="order-date">{{ formatDate(order.createdAt) }}</td>
+                <td class="order-note" data-label="备注">{{ order.note || '-' }}</td>
+                <td class="order-actions">
+                  <button class="btn btn-danger btn-xs" :aria-label="'删除记录 · ' + order.title" @click="removeOrder(order.id)">删除</button>
                 </td>
               </tr>
             </tbody>
@@ -228,6 +231,7 @@ import { useAuthStore } from '../../stores/auth'
 import { useProjectsStore } from './store'
 import { useToast } from '../../composables/useToast'
 import AgentTimeline from './timeline/AgentTimeline.vue'
+import DeckIcon from '../../components/DeckIcon.vue'
 import OrderFormModal from './OrderFormModal.vue'
 
 interface Props {
@@ -361,452 +365,72 @@ async function copyProjectId() {
 </script>
 
 <style scoped>
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 20px;
-}
-
-.modal-content {
-  background: var(--card-bg);
-  border-radius: var(--border-radius);
-  backdrop-filter: var(--backdrop-blur);
-  box-shadow: var(--shadow-lg);
-  width: 100%;
-  max-height: 90vh;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border-color);
-}
-
-.detail-modal {
-  max-width: 800px;
-}
-
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  padding: 20px 24px;
-  border-bottom: 1px solid var(--border-color);
-  flex-shrink: 0;
-}
-
-.header-content {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  padding-right: 16px;
-}
-
-.modal-header h2 {
-  margin: 0 0 8px 0;
-  font-size: 20px;
-  color: var(--text-primary);
-}
-
-.project-id-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.project-id-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.project-id {
-  font-family: 'SF Mono', 'Roboto Mono', 'Menlo', 'Monaco', 'Courier New', monospace;
-  font-size: 11px;
-  color: var(--text-secondary);
-  background: var(--bg-color);
-  padding: 2px 6px;
-  border-radius: 3px;
-  border: 1px solid var(--border-color);
-}
-
-.copy-id-btn {
-  background: none;
-  border: 1px solid var(--border-color);
-  padding: 2px 6px;
-  border-radius: 3px;
-  cursor: pointer;
-  font-size: 12px;
-  color: var(--text-secondary);
-  transition: all 0.2s;
-  line-height: 1;
-}
-
-.copy-id-btn:hover {
-  background: var(--bg-color);
-  border-color: var(--primary-color);
-  color: var(--primary-color);
-}
-
-.copy-id-btn.copied {
-  background: var(--wash);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.btn-close {
-  background: none;
-  border: none;
-  font-size: 28px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 0;
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-  transition: background 0.2s;
-}
-
-.btn-close:hover {
-  background: var(--bg-color);
-}
-
-.modal-tabs {
-  display: flex;
-  border-bottom: 1px solid var(--border-color);
-  flex-shrink: 0;
-}
-
+.detail-modal { --dialog-width: 820px; display: flex; flex-direction: column }
+.header-content { min-width: 0; flex: 1 }
+.modal-header h2 { max-height: 16vh; overflow-y: auto }
+.project-id-row, .modal-tabs, .orders-toolbar, .tags { display: flex; align-items: center; gap: 8px }
+.project-id-row { font-size: 12px; color: var(--text-muted); margin-top: 4px; gap: 5px }
+.copy-id-btn { flex: none; border: 0; padding: 5px; background: transparent; border-radius: 7px; color: inherit }
+.copy-id-btn svg { width: 15px; height: 15px }
+.copy-id-btn:hover, .copy-id-btn.copied { color: var(--accent); background: var(--wash) }
+.modal-tabs { border-bottom: 1px solid var(--border-color); flex: none; gap: 0 }
 .tab-btn {
   flex: 1;
-  padding: 12px 16px;
-  background: none;
-  border: none;
+  padding: 12px 8px;
+  border: 0;
   border-bottom: 2px solid transparent;
+  background: none;
   color: var(--text-secondary);
   font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
+  font-weight: 550;
 }
+.tab-btn:hover { background: var(--bg-color); color: var(--accent) }
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 650 }
+.modal-body { padding: 22px; overflow-y: auto; overscroll-behavior: contain; flex: 1 }
+.detail-row, .orders-summary { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px }
+.modal-body > :is(.detail-section,.detail-row) + :is(.detail-section,.detail-row) { margin-top: 20px }
+.detail-section label, .summary-label { display: block; color: var(--text-secondary); font-size: 13px; margin-bottom: 6px }
+.detail-section p { margin: 0; white-space: pre-wrap }
+.tags { flex-wrap: wrap }
+.tag { font-size: 13px; background: var(--bg-secondary); padding: 2px 8px; border-radius: 7px }
+.text-muted { color: var(--text-muted) }
+.progress-text { float: right; color: var(--text-primary); font-weight: 650; font-variant-numeric: tabular-nums }
+.progress-bar-wrapper { border-radius: 6px; height: 8px; overflow: hidden; background: var(--bg-secondary); margin-top: 10px }
+.progress-bar { height: 100%; background: var(--accent) }
+.modal-footer .btn-danger { margin-left: auto }
+.timeline-body { padding: 0 }
+.error-timeline { text-align: center; padding: 28px; color: var(--text-secondary) }
 
-.tab-btn:hover {
-  background: rgba(59, 130, 246, 0.05);
-}
-
-.tab-btn.active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-}
-
-.modal-body {
-  overflow-wrap: anywhere;
-  padding: 24px;
-  overflow-y: auto;
-  flex: 1;
-}
-
-.timeline-body {
-  padding: 16px 24px;
-}
-
-.orders-body {
-  padding: 20px 24px;
-}
-
-.orders-toolbar {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.orders-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(120px, 1fr));
-  gap: 10px;
-  flex: 1;
-}
-
-.summary-item {
-  padding: 10px 12px;
-  background: var(--bg-color);
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-}
-
-.summary-label {
-  display: block;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  color: var(--text-muted);
-  margin-bottom: 3px;
-}
-
-.summary-value {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.summary-value.revenue,
-.profit {
-  color: var(--success-color);
-}
-
-.summary-value.cost,
-.loss {
-  color: var(--danger-color);
-}
-
-.orders-empty {
-  text-align: center;
-  padding: 38px 18px;
-  border: 1px dashed var(--border-color);
-  border-radius: 12px;
-  color: var(--text-secondary);
-}
-
-.orders-empty .empty-icon {
-  font-size: 30px;
-  margin-bottom: 8px;
-}
-
-.orders-empty h3 {
-  margin: 0 0 6px;
-  color: var(--text-primary);
-}
-
-.orders-empty p {
-  margin: 0;
-}
-
-.orders-table-wrap {
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  overflow-x: auto;
-}
-
-.orders-table {
-  width: 100%;
-  border-collapse: collapse;
-  min-width: 720px;
-}
-
-.orders-table th,
-.orders-table td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border-color);
-  font-size: 13px;
-  color: var(--text-primary);
-  vertical-align: top;
-}
-
-.orders-table th {
-  background: var(--bg-color);
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  font-size: 11px;
-}
-
-.orders-table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.order-title {
-  font-weight: 600;
-}
-
-.order-note {
-  color: var(--text-muted);
-  font-size: 12px;
-  max-width: 280px;
-}
-
-.btn-xs {
-  padding: 6px 10px;
-  border-radius: 6px;
-  font-size: 12px;
-}
-
-.detail-section {
-  margin-bottom: 20px;
-}
-
-.detail-section label {
-  display: block;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  margin-bottom: 6px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.detail-section p {
-  margin: 0;
-  color: var(--text-primary);
-}
-
-.detail-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  margin-bottom: 20px;
-}
-
-.tags {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.tag {
-  padding: 4px 10px;
-  background: var(--bg-color);
-  border-radius: 4px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  border: 1px solid var(--border-color);
-}
-
-.text-muted {
-  color: var(--text-muted);
-}
-
-.progress-bar-wrapper {
-  width: 100%;
-  height: 8px;
-  background: var(--bg-secondary);
-  border-radius: 12px;
-  overflow: hidden;
-  margin-top: 4px;
-}
-
-.progress-bar {
-  height: 100%;
-  background: var(--accent);
-  transition: width 0.3s;
-}
-
-.progress-text {
-  float: right;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.badge {
-  display: inline-block;
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.status-planning { background: var(--status-planning-bg); color: var(--status-planning-text); }
-.status-in-progress { background: var(--status-in-progress-bg); color: var(--status-in-progress-text); }
-.status-paused { background: var(--status-paused-bg); color: var(--status-paused-text); }
-.status-completed { background: var(--status-completed-bg); color: var(--status-completed-text); }
-.status-cancelled { background: var(--status-cancelled-bg); color: var(--status-cancelled-text); }
-.entry-income { background: #dcfce7; color: #166534; }
-.entry-expense { background: #fee2e2; color: #991b1b; }
-
-.priority-low { background: var(--priority-low-bg); color: var(--priority-low-text); }
-.priority-medium { background: var(--priority-medium-bg); color: var(--priority-medium-text); }
-.priority-high { background: var(--priority-high-bg); color: var(--priority-high-text); }
-.priority-urgent { background: var(--priority-urgent-bg); color: var(--priority-urgent-text); }
-
-/* Timeline styles */
-.timeline-body {
-  padding: 0;
-}
-
-.error-timeline {
-  text-align: center;
-  padding: 40px 20px;
-  color: var(--text-secondary);
-}
-
-.modal-footer {
-  padding: 16px 24px;
-  border-top: 1px solid var(--border-color);
-  display: flex;
-  gap: 12px;
-  justify-content: flex-end;
-  flex-shrink: 0;
-}
-
-.btn {
-  padding: 10px 20px;
-  border-radius: 8px;
-  border: none;
-  cursor: pointer;
-  font-size: 14px;
-  transition: all 0.2s;
-}
-
-.btn-primary {
-  background: var(--accent);
-  color: var(--card-bg);
-}
-
-.btn-primary:hover {
-  background: var(--primary-hover);
-}
-
-.btn-secondary {
-  background: transparent;
-  color: var(--text-primary);
-  border: 1px solid var(--border-color);
-}
-
-.btn-secondary:hover {
-  background: var(--bg-color);
-}
-
-.btn-danger {
-  background: #b91c1c;
-  color: white;
-}
-
-.btn-danger:hover {
-  background: #dc2626;
-  box-shadow: 0 4px 8px rgba(239, 68, 68, 0.3);
-}
-
-@media (max-width: 980px) {
-  .orders-toolbar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .orders-summary {
-    grid-template-columns: repeat(2, minmax(120px, 1fr));
-  }
-}
-
-@media (max-width: 600px) {
-  .modal-overlay { padding: 10px }
-  .modal-header, .modal-body, .modal-footer { padding: 14px }
-  .modal-header h2 { font-size: 18px; max-height: 16vh; overflow-y: auto }
-  .tab-btn { padding: 8px 4px; font-size: 13px; min-height: 44px }
-  .btn-close, .modal-footer button { min-height: 44px }
-  .btn-close { min-width: 40px }
-  .orders-summary, .detail-row { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px }
+.orders-toolbar { margin-bottom: 18px; gap: 14px }
+.orders-summary { flex: 1; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px }
+.summary-item { background: var(--bg-color); border-radius: 12px; padding: 12px }
+.summary-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums }
+.orders-empty { text-align: center; padding: 32px 12px; color: var(--text-secondary); border: 1px dashed var(--border-color); border-radius: 12px }
+.orders-empty .empty-icon { width: 30px; height: 30px; color: var(--accent) }
+.orders-empty h3 { font-size: 17px; margin: 12px 0 6px; color: var(--text-primary) }
+.orders-empty p { margin: 0 }
+.orders-table-wrap { border: 1px solid var(--border-color); border-radius: 12px; overflow: auto }
+.orders-table { width: 100%; border-collapse: collapse }
+.orders-table :is(th,td) { padding: 10px; text-align: left; font-size: 13px; border-bottom: 1px solid var(--border-color) }
+.orders-table th { background: var(--bg-color); color: var(--text-secondary); font-weight: 550; white-space: nowrap }
+.orders-table tr:last-child td { border-bottom: 0 }
+.order-title { font-weight: 650 }
+.order-note, .order-date { color: var(--text-secondary) }
+.orders-table .btn-xs { padding-inline: 8px; font-size: 13px }
+@media (max-width: 760px) {
+  .modal-body:not(.timeline-body) { padding: 14px }
+  .tab-btn { padding: 10px 4px; font-size: 13px; min-height: 44px }
+  .orders-toolbar { flex-direction: column; align-items: stretch }
+  .orders-summary { grid-template-columns: repeat(2, minmax(0,1fr)) }
+  .orders-table, .orders-table tbody { display: block }
+  .orders-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .orders-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; padding: 12px; align-items: center }
+  .orders-table tr + tr { border-top: 1px solid var(--border-color) }
+  .orders-table td { padding: 0; border: 0 }
+  .order-name { grid-column: 1 / -1 }
+  .order-date { grid-area: 2 / 1 }
+  .order-note { grid-column: 1 / 3 }
+  .order-note::before { content: attr(data-label) ' · ' }
+  .order-actions { justify-self: end }
 }
 </style>

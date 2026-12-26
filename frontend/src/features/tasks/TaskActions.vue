@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import type { Workspace, ProjectOption, TaskDetail, TaskAction, ActionFields } from './model'
-import { actions, findings } from './presentation'
+import DeckIcon from '../../components/DeckIcon.vue'
+import { actions, findings, isPersonal } from './presentation'
 import { getWorkspaces, submitAction } from './api'
 import { listTokens, tokenState, type AgentToken } from '../access/api'
 import { fields, labels, requiredFields } from './actionFields'
@@ -86,24 +87,28 @@ async function loadWorkers() {
 const mode = ref<TaskAction | ''>('')
 const version = ref(0)
 const fromClarification = ref(false)
+const personal = computed(() => isPersonal(props.task))
+const handoff = computed(() => personal.value ? '交给 Agent 推进' : '改由我推进')
 const checkingFinding = computed(() => props.task.finding === 'uncertain' || props.task.finding === 'in_progress')
 const recorded = ['claim', 'pause', 'step', 'milestone', 'request', 'deliver']
 const manual = computed(() => props.task.availableActions.filter(a =>
   (recorded.includes(a) && !(a === 'request' && props.task.state === 'todo')) ||
   (a === 'assess' && props.task.state === 'unrouted')))
-const secondary = computed(() => props.task.state === 'todo'
-  ? props.task.availableActions.filter(a => a !== (checkingFinding.value ? 'assess' : 'assign'))
+const secondary = computed(() => props.task.state === 'todo' && !personal.value
+  ? props.task.availableActions.filter(a => a !== 'changeExecution' && a !== (checkingFinding.value ? 'assess' : 'assign'))
   : manual.value)
 const decisions = computed(() => props.task.availableActions.filter(a =>
-  !secondary.value.includes(a) && a !== 'complete' && a !== 'recall'))
+  !secondary.value.includes(a) && !['complete', 'recall', 'changeExecution'].includes(a)))
 const more = ref(false)
 const confirmInstead = ref(false)
 const awaitingReply = computed(() => props.task.lastAction === 'clarify' && !confirmInstead.value)
 const projectName = ref('')
 const addingProject = ref(false)
+const controls = ref<HTMLElement>()
 const form = ref<HTMLFormElement>()
 const invalidField = ref('')
 const mainAction = computed(() => {
+  if (personal.value) return decisions.value.find(a => a === 'route' || a === 'ownerProgress')
   if (awaitingReply.value || props.task.state === 'paused') return undefined
   return decisions.value.find(a => ['approve','route','finalize','assign','assess'].includes(a))
 })
@@ -124,6 +129,7 @@ async function addProject() {
 }
 
 function title(a: TaskAction) {
+  if (a === 'changeExecution') return handoff.value
   if (a === 'request' && props.task.state === 'todo') return '委派前申请审批'
   if (a === 'approve') return props.task.pending?.kind === '人工登录' ? '我已完成登录' : '批准本次申请'
   if (a === 'assign' && props.task.state === 'paused') return '重新委派'
@@ -133,6 +139,24 @@ function title(a: TaskAction) {
   if (a === 'clarify' && props.task.lastAction === 'clarify') return '继续补充'
   return (recorded.includes(a) ? '代记 · ' : '') + actions[a]
 }
+function fieldName(key: keyof typeof labels) {
+  if (key === 'detail' && mode.value === 'approve') return '审批意见（可选）'
+  if (key === 'detail' && mode.value === 'changeExecution') return '切换理由'
+  if (key === 'detail' && mode.value === 'ownerProgress') return '已完成的工作'
+  if (key === 'next' && mode.value === 'ownerProgress') return '下一步（可选）'
+  if (key === 'checks' && personal.value) return '核验结果与证据'
+  return labels[key]
+}
+const submitLabel = computed(() => {
+  const action = mode.value
+  if (!action) return ''
+  if (action === 'approve') return '确认通过本次申请'
+  if (action === 'deny') return '确认驳回本次申请'
+  if (action === 'route') return '确认归属'
+  if (action === 'ownerProgress') return '保存进度'
+  if (action === 'changeExecution') return '确认' + handoff.value
+  return '确认' + actions[action]
+})
 function begin(action: TaskAction) {
   mode.value = action
   fromClarification.value = false
@@ -156,6 +180,8 @@ function begin(action: TaskAction) {
   if (action === 'assign') loadWorkers()
   draft.value = action === 'assign' ? { agent:t.agent, sessionId:t.sessionId, workerTokenId:t.workerTokenId || '', workspace:t.workspace, codexProjectId:t.codexProjectId }
     : action === 'route' ? { projectId: '' }
+    : action === 'changeExecution' ? { executionMode: personal.value ? 'agent' : 'owner' }
+    : action === 'ownerProgress' ? { next: t.next }
     : action === 'revise' && t.report ? { summary:t.report.summary, checks:t.report.checks, followup:t.report.followup }
     : action === 'assess' ? { finding: 'uncertain', observedSessionId: t.observedSessionId || '' }
     : action === 'request' ? { kind:'人工登录' }
@@ -168,6 +194,13 @@ watch(() => props.task.version, () => {
     toast.warning('任务已更新，请核对最新状态再操作')
   }
 })
+async function cancelAction() {
+  const action = fromClarification.value ? 'clarify' : mode.value
+  mode.value = ''
+  more.value = action === 'recall' || (!!action && secondary.value.includes(action))
+  await nextTick()
+  controls.value?.querySelector<HTMLButtonElement>('[data-action="' + action + '"]')?.focus()
+}
 function reviewCompletion() {
   fromClarification.value = true
   mode.value = 'complete'
@@ -200,7 +233,8 @@ async function save() {
     emit('saved')
     const feedback: Partial<Record<TaskAction,string>> = {
       complete: '已标记完成并生成报告', clarify: '已提交，等待主管核对',
-      approve: '本次申请已通过', deny: '已驳回，任务已暂停', route: '已确认项目，等待委派',
+      approve: '本次申请已通过', deny: '已驳回，任务已暂停', route: isPersonal(snapshot) ? '已确认项目，由你推进' : '已确认项目，等待委派',
+      ownerProgress: '已保存进度', changeExecution: fields.executionMode === 'owner' ? '已改由你推进' : '已切换为 Agent 推进',
       finalize: '已验收，报告已生成', assign: '委派已登记，等待通知',
     }
     toast.success(feedback[action] || '已记录')
@@ -210,54 +244,67 @@ async function save() {
 </script>
 
 <template>
-    <div v-if="!mode" class="controls no-print">
-      <div class="row">
+    <div v-if="!mode" ref="controls" class="controls no-print">
+      <div class="row action-buttons">
         <button v-if="task.report && task.projectId" class="primary" @click="emit('follow')">＋ 后续任务</button>
         <template v-for="action in decisions" :key="action">
           <button v-if="!awaitingReply || action==='clarify'"
-            :disabled="busy" :class="{primary: action===mainAction}" @click="begin(action)">
+            :data-action="action" :disabled="busy" :class="{primary: action===mainAction}" @click="begin(action)">
+            <DeckIcon v-if="action==='approve' || action==='finalize'" name="check" />
+            <DeckIcon v-else-if="action==='ownerProgress'" name="progress" />
+            <DeckIcon v-else-if="action==='clarify'" name="message" />
             {{ title(action) }}
           </button>
         </template>
-        <button v-if="task.state==='unrouted' && task.availableActions.includes('complete') && !awaitingReply" @click="begin('complete')">标记为已完成</button>
+        <button v-if="(personal || task.state==='unrouted') && task.availableActions.includes('complete') && !awaitingReply" data-action="complete" @click="begin('complete')">标记为已完成</button>
+        <button v-if="task.availableActions.includes('changeExecution') && !awaitingReply" class="plain handoff" data-action="changeExecution"
+          :disabled="busy" @click="begin('changeExecution')">{{ handoff }} <DeckIcon name="arrow" /></button>
         <button v-if="awaitingReply" @click="confirmInstead=true; emit('takeover')">改由我处理</button>
         <slot />
         <button v-if="secondary.length && !awaitingReply" class="plain" :aria-expanded="more" @click="more=!more">{{ task.state==='unrouted' || task.state==='todo' ? '更多操作' : '手动干预' }} {{ more ? '▴' : '▾' }}</button>
       </div>
       <div v-if="more" class="row manual-actions">
-        <small v-if="task.state==='running' || task.state==='assigned'">需要时可暂停委派，或根据 Agent 已发来的回报补录记录。</small>
-        <button v-if="task.availableActions.includes('recall')" class="pause-action" @click="begin('recall')">暂停委派</button>
-        <button v-for="action in secondary" :key="action" @click="begin(action)">{{ task.state==='todo' ? title(action) : actions[action] }}</button>
+        <small v-if="task.state==='running' || task.state==='assigned'">可按真实回报补录进度。要亲自推进，请先暂停委派并确认原执行已停止。</small>
+        <button v-if="task.availableActions.includes('recall')" class="pause-action" data-action="recall" @click="begin('recall')">暂停委派</button>
+        <button v-for="action in secondary" :key="action" :data-action="action" @click="begin(action)">{{ task.state==='todo' ? title(action) : actions[action] }}</button>
       </div>
     </div>
-    <form v-else-if="mode==='clarify' || mode==='complete'" ref="form" class="no-print" @submit.prevent="save()">
+    <form v-else-if="mode==='clarify' || mode==='complete'" ref="form" class="no-print" :aria-busy="busy" @submit.prevent="save()">
       <h3>{{ title(mode) }}</h3>
-      <b v-if="mode==='complete'">{{ task.title }}</b>
+      <b class="completion-title" v-if="mode==='complete'">{{ task.title }}</b>
       <label>{{ mode==='complete' ? '完成说明' : '实际情况与处理要求' }}
         <textarea v-model="draft.detail" required maxlength="4000" rows="3"
-          :placeholder="mode==='complete' ? '例如，已在其他会话完成发布，无需再次执行。' : '说明实际情况，或告诉主管需要重新核对什么。'"></textarea>
+          :placeholder="mode==='complete' ? '已完成什么？成果在哪里？' : '说明实际情况，或告诉主管需要重新核对什么。'"></textarea>
       </label>
-      <small v-if="mode==='complete'">确认后任务将结束并生成报告。不会批准原申请或改动源笔记。</small>
+      <small v-if="mode==='complete' && personal">完成说明将作为报告结论，已记录的进度会保留在任务动态中。</small>
+      <small v-else-if="mode==='complete'">确认后任务将结束并生成报告。不会批准原申请或改动源笔记。</small>
       <small v-else>主管核对期间保留原请求，不会批准操作。若任务已完成，可直接结项。</small>
       <div class="row">
-        <button type="button" :disabled="busy" @click="mode=''">取消</button>
+        <button type="button" :disabled="busy" @click="cancelAction">取消</button>
         <button v-if="mode==='complete' && fromClarification" type="button" :disabled="busy" @click="mode='clarify'">返回补充说明</button>
         <button class="primary" :disabled="busy || !draft.detail?.trim()">{{ mode==='complete' ? '确认完成并生成报告' : '交给主管核对' }}</button>
         <button v-if="mode==='clarify' && task.availableActions.includes('complete')" type="button"
           :disabled="busy || !draft.detail?.trim()" @click="reviewCompletion">标记为已完成</button>
       </div>
     </form>
-    <form v-else ref="form" class="no-print" @submit.prevent="save()">
+    <form v-else ref="form" class="no-print" :aria-busy="busy" @submit.prevent="save()">
       <h3>{{ mode==='route' ? '确认所属项目' : title(mode) }}</h3>
       <template v-if="mode==='route' && addingProject">
         <label>新项目名称<input v-model="projectName" required maxlength="120"></label>
         <div class="row">
-          <button type="button" :disabled="busy" @click="projects.length ? (addingProject=false) : (mode='')">取消</button>
+          <button type="button" :disabled="busy" @click="projects.length ? (addingProject=false) : cancelAction()">取消</button>
           <button class="primary" :disabled="busy || !projectName.trim()">创建并选中项目</button>
         </div>
       </template>
       <template v-else>
-        <small v-if="mode==='sent'">仅在宿主确认送达后记录，填写消息回执或可复核的依据。</small>
+        <template v-if="mode==='changeExecution'">
+          <small v-if="!personal">改由你记录进度和确认完成。原执行记录将保留，已有会话请先确认停止。</small>
+          <small v-else-if="task.state==='paused'">任务会保持暂停。请先核实暂停原因，确认可恢复后再重新委派。</small>
+          <small v-else-if="task.state==='unrouted'">请先确认项目，再安排 Agent 执行。切换不会自动发送委派。</small>
+          <small v-else>切换后由主管安排 Agent 执行，不会自动发送委派。</small>
+          <small v-if="personal && task.sourceKey">原清单不会自动更新。若标有 [Owner]，请手动改为 [Agent]。</small>
+        </template>
+        <small v-else-if="mode==='sent'">仅在宿主确认送达后记录，填写消息回执或可复核的依据。</small>
         <small v-else-if="mode==='recover'">记录已有制品与核查依据，不会发送委派。补录后仍需验收。</small>
         <small v-else-if="mode==='request' && task.state==='todo'">只申请本次操作。批准后回到待委派。</small>
         <small v-else-if="recorded.includes(mode)">仅代记已收到的真实回报。此操作不会启动外部会话。</small>
@@ -265,10 +312,9 @@ async function save() {
         <small v-if="mode==='recall'">需另行确认外部执行已停止，避免重复派发。</small>
         <div v-if="mode==='approve' || mode==='deny'" class="confirm-scope">
           <b>{{ task.title }} · {{ task.pending?.kind }}</b>
-          <details><summary>核对申请原文</summary><p>{{ task.pending?.detail }}</p></details>
-          <small v-if="mode==='approve'">仅确认本次申请。</small>
+          <small>{{ mode==='approve' ? '仅确认本次申请。' : '驳回后任务将暂停。' }}</small>
+          <details><summary>核对申请原文</summary><p>{{ task.pending?.detail }}</p><p><b>通过后</b>　{{ task.pending?.resume }}</p></details>
         </div>
-        <small v-if="mode==='deny'">驳回后任务将暂停。</small>
         <template v-if="mode==='assign' || mode==='recover'">
           <p v-if="loadingMapping" role="status">正在查找执行会话…</p>
           <p v-else-if="mappingError" role="alert" class="field-error">
@@ -288,14 +334,14 @@ async function save() {
           <p v-else-if="mode==='assign'">可手动填写执行方，或先<RouterLink :to="{path:'/workspaces',query:taskQuery}">配置工作空间 →</RouterLink></p>
         </template>
         <div v-if="mode==='assign' && (loadingMapping || mappingError || missingSession)" class="row">
-          <button type="button" @click="mode=''">取消</button>
+          <button type="button" @click="cancelAction">取消</button>
         </div>
         <template v-else>
-          <label v-for="key in fields[mode]" :key="key">
-            <span>{{ key==='detail' && mode==='approve' ? '审批意见（可选）' : labels[key] }}
+          <label v-for="key in fields[mode]" :key="key" :class="{ invalid: invalidField===key && !draft[key]?.trim() }">
+            <span>{{ fieldName(key) }}
               <small v-if="requiredFields[mode]?.includes(key)" class="required">必填</small>
             </span>
-            <small v-if="invalidField===key && !draft[key]?.trim()" class="field-error" role="alert">请填写{{ labels[key] }}</small>
+            <small v-if="invalidField===key && !draft[key]?.trim()" class="field-error" role="alert">请填写{{ fieldName(key) }}</small>
             <select v-if="key==='finding'" required v-model="draft.finding">
               <option v-for="(label,id) in findings" :key="id" :value="id">{{ label }}</option>
             </select>
@@ -319,15 +365,17 @@ async function save() {
               <small v-else-if="draft.workerTokenId">只有绑定的执行方能直接领取与回报，主管和管理员仍可代记。</small>
               <small v-else>不绑定时，同范围的其他执行方凭会话 ID 也可领取。<RouterLink :to="{path:'/access',query:taskQuery}">管理 Token →</RouterLink></small>
             </template>
-            <textarea v-else-if="['detail','summary','checks','result','work','artifact','verification'].includes(key)" :name="key" :aria-required="requiredFields[mode]?.includes(key)" v-model="draft[key]"></textarea>
-            <input v-else :name="key" :aria-required="requiredFields[mode]?.includes(key)" v-model="draft[key]" :readonly="!!selectedSession && ['workspace','codexProjectId','sessionId','agent'].includes(key)">
+            <textarea v-else-if="['detail','summary','checks','result','work','artifact','verification'].includes(key)" :name="key" :aria-required="requiredFields[mode]?.includes(key)"
+              :aria-invalid="invalidField===key && !draft[key]?.trim()" v-model="draft[key]"></textarea>
+            <input v-else :name="key" :aria-required="requiredFields[mode]?.includes(key)"
+              :aria-invalid="invalidField===key && !draft[key]?.trim()" v-model="draft[key]" :readonly="!!selectedSession && ['workspace','codexProjectId','sessionId','agent'].includes(key)">
           </label>
           <button v-if="mode==='route'" type="button" class="plain" @click="addingProject=true">＋ 新建项目</button>
           <label v-if="['assess','step','milestone','request','deliver','recover'].includes(mode)">证据截图或示意图（脱敏 PNG，可选）
             <input type="file" accept="image/png" ref="screenshot">
           </label>
-          <div class="row"><button type="button" :disabled="busy" @click="mode=''">取消</button>
-            <button class="primary" :disabled="busy || (mode==='assign' && assignmentBlocked)">{{ mode==='approve' ? '确认通过本次申请' : mode==='deny' ? '确认驳回本次申请' : mode==='route' ? '确认归属' : '确认' + actions[mode] }}</button></div>
+          <div class="row"><button type="button" :disabled="busy" @click="cancelAction">取消</button>
+            <button class="primary" :class="{ 'deny-request': mode==='deny' }" :disabled="busy || (mode==='assign' && assignmentBlocked)">{{ busy ? '正在保存…' : submitLabel }}</button></div>
         </template>
       </template>
     </form>

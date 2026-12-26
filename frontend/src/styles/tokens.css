@@ -1,8 +1,10 @@
 :root {
-  --accent: #096c61;
-  --wash: #e3f5ef;
-  /* Brand Colors - monochrome with cool accent */
-  --primary-500: #111827;
+  --accent: #4c53d9;
+  --accent-on: #fff;
+  --muted: var(--text-muted);
+  --wash: #eef0ff;
+  /* Brand */
+  --primary-500: #1b223b;
   --primary-600: #030712;
   --primary-glow: rgba(17, 24, 39, 0.24);
 
@@ -13,44 +15,44 @@
   --secondary-hover: #344155;
   
   /* Semantic Statuses (Light Mode Default) */
-  --status-planning-bg: #e0f2fe; --status-planning-text: #0369a1;
+  --status-planning-bg: #e4f2ff; --status-planning-text: #0369a1;
   --status-in-progress-bg: #fff7ed; --status-in-progress-text: #c2410c;
   --status-paused-bg: #f1f5f9; --status-paused-text: #475569;
-  --status-completed-bg: #dcfce7; --status-completed-text: #15803d;
+  --status-completed-bg: #def7ee; --status-completed-text: #0e7157;
   --status-cancelled-bg: #fee2e2; --status-cancelled-text: #b91c1c;
 
   /* Semantic Priorities */
   --priority-low-bg: #f3f4f6; --priority-low-text: #4b5563;
-  --priority-medium-bg: #e0f2fe; --priority-medium-text: #075f92;
-  --priority-high-bg: #ffedd5; --priority-high-text: #9c440c;
+  --priority-medium-bg: #e4f2ff; --priority-medium-text: #196290;
+  --priority-high-bg: #fff0df; --priority-high-text: #9d4d0a;
   --priority-urgent-bg: #fee2e2; --priority-urgent-text: #b91c1c;
 
   /* Neutrals & Surfaces */
-  --bg-color: #f6f7f9;
-  --bg-secondary: #eceff3;
-  --bg-gradient: #f4f6f9;
+  --bg-color: #f7f8fc;
+  --bg-secondary: #edf0f7;
+  --bg-gradient: #f6f7fb;
   
   --card-bg: #ffffff;
-  --card-border: rgba(203, 213, 225, 0.7);
+  --card-border: #e1e5f0;
   
   --header-bg: rgba(255, 255, 255, 0.86);
-  --header-border: rgba(203, 213, 225, 0.66);
+  --header-border: #e6e8f2;
   --logo-bg: #f8fafc;
   --logo-border: rgba(15, 23, 42, 0.14);
 
   /* Text */
-  --text-primary: #0f172a;
-  --text-secondary: #4c5b70;
-  --text-muted: #607088;
+  --text-primary: #171e37;
+  --text-secondary: #505c75;
+  --text-muted: #66718a;
 
   /* UI Elements */
-  --border-color: #e2e8f0;
+  --border-color: #e5e8f1;
   --border-radius: 16px;
   --border-radius-sm: 8px;
   
   /* Effects */
-  --shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.08);
-  --shadow-md: 0 8px 16px -8px rgba(15, 23, 42, 0.22), 0 4px 8px -4px rgba(15, 23, 42, 0.12);
+  --shadow-sm: 0 2px 4px rgba(36, 48, 92, .035), 0 1px 1px rgba(21, 31, 61, .02);
+  --shadow-md: 0 10px 32px -10px rgba(35, 44, 98, .16), 0 2px 6px rgba(35, 44, 98, .04);
   --shadow-lg: 0 16px 32px -16px rgba(15, 23, 42, 0.3);
   --shadow-glow: 0 0 18px rgba(17, 24, 39, 0.12);
   
@@ -61,22 +63,24 @@
   --danger-color: #ef4444;
 }
 
-/* Dark Theme - The "Tech" Look */
+/* Dark theme */
 [data-theme='dark'] {
-  --accent: #63e6c7;
-  --wash: #113832;
-  --primary-color: #e2e8f0;
+  --accent: #adb5ff;
+  --accent-on: #151936;
+  --muted: var(--text-muted);
+  --wash: #292e50;
+  --primary-color: #e5e8f1;
   --primary-hover: #f8fafc;
 
   /* Deep Space Backgrounds */
-  --bg-color: #080b12;
-  --bg-secondary: #111827;
-  --bg-gradient: #0c131f;
+  --bg-color: #10121c;
+  --bg-secondary: #242a3b;
+  --bg-gradient: #10121c;
   
-  --card-bg: #141f2f;
+  --card-bg: #191d2b;
   --card-border: rgba(148, 163, 184, 0.22);
   
-  --header-bg: rgba(8, 11, 18, 0.9);
+  --header-bg: rgba(22, 25, 39, .94);
   --header-border: rgba(148, 163, 184, 0.16);
   --logo-bg: rgba(15, 23, 42, 0.9);
   --logo-border: rgba(148, 163, 184, 0.3);
@@ -86,7 +90,7 @@
   --text-secondary: #cbd5e1;
   --text-muted: #a4b3c6;
   --secondary-color: #b6c4d5;
-  --secondary-hover: #e2e8f0;
+  --secondary-hover: #e5e8f1;
   --border-color: rgba(148, 163, 184, 0.22);
 
   /* Semantic Statuses (Dark Mode) */

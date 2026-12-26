@@ -1,5 +1,5 @@
 import { computed, ref, type Ref } from 'vue'
-import { needsOwner } from './presentation'
+import { executionLabel, inMyQueue, isPersonal, needsOwner, taskStage, type TaskStage } from './presentation'
 import type { TaskState, TaskSummary } from './model'
 
 type TaskSort = 'smart' | 'priority' | 'new' | 'old' | 'updated'
@@ -11,6 +11,7 @@ const smartStateOrder: TaskState[] = [
 function matchesTab(task: TaskSummary, tab: string): boolean {
   switch (tab) {
     case 'owner': return needsOwner(task)
+    case 'mine': return inMyQueue(task)
     case 'queue': return Boolean(task.approvalKind)
     case 'active': return ['assigned', 'running', 'paused'].includes(task.state)
     case 'done': return task.state === 'done'
@@ -18,7 +19,7 @@ function matchesTab(task: TaskSummary, tab: string): boolean {
   }
 }
 
-function compareTasks(left: TaskSummary, right: TaskSummary, sort: TaskSort): number {
+export function compareTasks(left: TaskSummary, right: TaskSummary, sort: TaskSort): number {
   switch (sort) {
     case 'new': return right.createdAt.localeCompare(left.createdAt)
     case 'old': return left.createdAt.localeCompare(right.createdAt)
@@ -33,7 +34,7 @@ function compareTasks(left: TaskSummary, right: TaskSummary, sort: TaskSort): nu
 
 export function useTaskFilters(tasks: Ref<TaskSummary[]>, projectName: (id: string | null) => string) {
   const bucket = ref('all')
-  const state = ref<TaskState | ''>('')
+  const state = ref<TaskStage | ''>('')
   const search = ref('')
   const sort = ref<TaskSort>('smart')
   const tabs = computed(() => [
@@ -52,24 +53,27 @@ export function useTaskFilters(tasks: Ref<TaskSummary[]>, projectName: (id: stri
       if (!query) return true
       const fields = [
         task.title, task.id, task.area, task.goal, projectName(task.projectId),
-        task.stage, task.next, task.approvalKind,
+        task.stage, task.next, task.approvalKind, executionLabel(task), task.executionReason,
         task.agent, task.sessionId, task.observedSessionId, task.reportSummary, task.lastDetail,
       ]
       return fields.join(' ').toLowerCase().includes(query)
     })
   })
   const visible = computed(() => matching.value
-    .filter(task => !state.value || task.state === state.value)
+    .filter(task => !state.value || taskStage(task) === state.value)
     .sort((left, right) => compareTasks(left, right, sort.value)))
 
   // Display sorting never changes which eligible task is recommended first.
   const recommended = computed(() => {
     const visibleIds = new Set(visible.value.map(task => task.id))
-    return tasks.value.find(task => task.state === 'todo' && (!task.finding || task.finding === 'open') && visibleIds.has(task.id))
+    return tasks.value.find(task => !isPersonal(task) && task.state === 'todo' && (!task.finding || task.finding === 'open') && visibleIds.has(task.id))
   })
   const distribution = computed(() => {
-    const counts = new Map<TaskState, number>()
-    for (const task of matching.value) counts.set(task.state, (counts.get(task.state) || 0) + 1)
+    const counts = new Map<TaskStage, number>()
+    for (const task of matching.value) {
+      const stage = taskStage(task)
+      counts.set(stage, (counts.get(stage) || 0) + 1)
+    }
     return counts
   })
   return { bucket, state, search, sort, tabs, matching, visible, recommended, distribution }

@@ -12,11 +12,11 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
-from tasks import reconcile, scan, workspace_markdown
+from tasks import execution_supported, filter_round, reconcile, scan, workspace_markdown
 
 COMMANDS = {
     "install": "Install the bundled Skill locally (--skills-dir DIR, --upgrade)",
-    "scan": "Read a Markdown checklist locally (FILE, optional --count)",
+    "scan": "Screen checklist items locally for Owner/Agent review (FILE, optional --count)",
     "doctor": "Check service health and authenticated identity",
     "whoami": "Show identity, role, project scope and expiry",
     "projects": "List accessible projects",
@@ -29,7 +29,7 @@ COMMANDS = {
     "round": "Read supervisor queues and optionally compare a LOCAL checklist (FILE)",
     "handoff": "Prepare an unsent assignment (TASK_ID, stdin: scope, stop, replyTo)",
     "tasks": "List tasks (optional --project ID, --session ID)",
-    "recommend": "Recommend one task ready for assignment",
+    "recommend": "Recommend one server-side Agent task (use round FILE to check sources)",
     "create": "Create a task from stdin",
     "get": "Read task and complete history (TASK_ID)",
     "act": "Submit one versioned action from stdin (TASK_ID)",
@@ -149,12 +149,19 @@ def list_tasks(args, filters):
                 t
                 for t in tasks
                 if t["state"] == "todo"
+                and t.get("executionMode") == "agent"
+                and t.get("lastAction") != "clarify"
                 and t.get("finding") not in ("uncertain", "in_progress")
             ),
             None,
         )
     if args.command == "inbox":
-        return [t for t in tasks if t["state"] in ("assigned", "running", "waiting")]
+        return [
+            t
+            for t in tasks
+            if t.get("executionMode") == "agent"
+            and t["state"] in ("assigned", "running", "waiting")
+        ]
     if args.command == "approvals":
         return [
             {
@@ -272,8 +279,10 @@ def run():
     if command in ("workspaces", "round"):
         suffix = "?" + urlencode({"projectId": args.project}) if args.project else ""
         result = call(args, "tasks/" + command + suffix)
-        if command == "round" and args.target:
-            result["checklist"] = reconcile(Path(args.target), result)
+        if command == "round":
+            if args.target:
+                result["checklist"] = reconcile(Path(args.target), result)
+            filter_round(result)
         if args.markdown:
             sys.stdout.buffer.write(workspace_markdown(result).encode("utf-8"))
             raise SystemExit(0)
@@ -313,7 +322,15 @@ def run():
             if body.get("projectId", args.project) != args.project:
                 raise ValueError("projectId differs from --project")
             body["projectId"] = args.project
-        return call(args, "tasks", body)
+        # Older servers silently ignore executionMode and could dispatch Owner tasks.
+        project = body.get("projectId")
+        suffix = "?" + urlencode({"projectId": project}) if project else ""
+        if not execution_supported(call(args, "tasks/round" + suffix)):
+            raise ValueError("服务端未完整支持执行归属，已停止建档，请检查版本")
+        task = call(args, "tasks", body)
+        if not isinstance(task, dict) or task.get("executionMode") != body.get("executionMode", "owner"):
+            raise ValueError("建档响应的执行归属不符，请核查服务记录，勿重复创建")
+        return task
     query = {
         k: v for k, v in (("projectId", args.project), ("sessionId", args.session)) if v
     }
@@ -341,6 +358,8 @@ def run():
     if any(task.get(key) != value for key, value in query.items()):
         raise ValueError("任务不属于指定项目或会话")
     if command == "handoff":
+        if task.get("executionMode") != "agent":
+            raise ValueError("仅可交接已核实由 Agent 主导的任务，Owner 任务请由本人推进")
         if task.get("mappingChanged"):
             raise ValueError("工作空间版本已变化，请先核对原会话和实际执行状态")
         if task["state"] != "assigned" or task.get("sentAt"):

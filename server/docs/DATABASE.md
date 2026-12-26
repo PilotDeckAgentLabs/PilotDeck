@@ -8,6 +8,8 @@ Use SQLite 3.31 or newer with JSON functions enabled. Verify the SQLite library 
 
 Startup applies migrations through `PRAGMA user_version = 9`. Version 9 rebuilds the task and event tables in one transaction to allow projectless completion with an explicit ownerCompleted flag. Existing JSON and FIFO order are preserved. The approval view distinguishes complete from approve and deny. Allow space for both copies during migration.
 
+Task snapshots store `executionMode` and `executionReason` in the existing JSON payload. Read paths treat a missing mode on older rows as `agent`. Newly created tasks default to `owner`. No schema change or historical backfill is required.
+
 Version 8 adds `project_workspaces` keyed by project and revision. An update appends a complete private mapping. Deleting an otherwise empty project removes its mapping history. Tasks retain their original assignment snapshots. Protect backups containing private paths and session IDs.
 
 Version 7 adds `agent_tokens` and `agent_token_audit`. The database holds token digests, scope, expiration, revocation and usage metadata. Deleting a project revokes its scoped tokens. Web restore revokes every managed credential in the uploaded snapshot. Create replacement credentials and reassign affected workers after recovery. Direct filesystem restores bypass this step and can bring back previously revoked credentials. Keep the service isolated until these have been revoked. Legacy environment credentials are independent of the snapshot.

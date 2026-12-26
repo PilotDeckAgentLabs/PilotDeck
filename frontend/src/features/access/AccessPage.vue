@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ConsoleHeader from '../../components/ConsoleHeader.vue'
+import DeckIcon from '../../components/DeckIcon.vue'
 import { ApiError } from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
 import { useToast } from '../../composables/useToast'
@@ -99,7 +100,7 @@ async function revoke() {
 <template>
   <div class="agent-access">
     <ConsoleHeader>
-      <template #tools><button :disabled="loading" @click="refresh">刷新</button></template>
+      <template #tools><button :disabled="loading" @click="refresh"><DeckIcon name="reload" /> 刷新</button></template>
       <button class="primary" :disabled="loading || !!error" @click="issuer?.open()">＋ 创建 Token</button>
     </ConsoleHeader>
     <main>
@@ -107,11 +108,11 @@ async function revoke() {
         <h1>Agent 接入</h1>
         <RouterLink v-if="taskId" :to="{name: 'tasks', query: {project: projectId, task: taskId}}">← 返回当前任务</RouterLink>
       </div>
-      <p class="subtitle">为每个 Agent 单独授权，在运行环境中安装 Skill 并验证身份。</p>
+      <p class="subtitle">为每个 Agent 单独授权，限定可访问的项目。</p>
       <div class="columns">
         <section ref="credentials" aria-label="API Token" tabindex="-1" class="surface credentials">
           <div class="line">
-            <h2>API Token <small v-if="tokens.length && !loading && !error">{{ tokens.length }} 条记录</small></h2>
+            <h2><DeckIcon name="plug" /> API Token <small v-if="tokens.length && !loading && !error">{{ tokens.length }} 条记录</small></h2>
             <button class="guide-link" @click="guide?.showSetup(false)">查看接入指引 ↓</button>
           </div>
           <div v-if="error" role="alert" class="line">
@@ -124,9 +125,9 @@ async function revoke() {
               <circle cx="18" cy="6" r="1" />
             </svg>
             <h3>接入第一个 Agent</h3>
-            <p>主管安排任务并验收成果。执行方领取任务并回报进度。</p>
+            <p>主管负责委派和验收，执行方负责领取和回报。</p>
             <p v-if="!projects.length">只想授权一个项目？<RouterLink to="/projects">先创建项目 →</RouterLink></p>
-            <button class="primary" @click="issuer?.open()">创建第一个 Token</button>
+            <button class="primary" @click="issuer?.open()"><DeckIcon name="plus" /> 创建第一个 Token</button>
           </div>
           <template v-else>
             <article v-for="token in tokens" :key="token.id">
@@ -134,8 +135,10 @@ async function revoke() {
                 <h3>{{ token.name }}</h3>
                 <span class="state" :class="tokenState(token)">{{ states[tokenState(token)] }}</span>
               </div>
-              <p class="policy">{{ token.role === 'worker' ? '执行方' : '主管' }} · {{ scope(token.projectId) }}</p>
-              <details><summary>查看 Token ID</summary><code>{{ token.id }}</code></details>
+              <div class="policy">
+                <span>{{ token.role === 'worker' ? '执行方' : '主管' }}</span>
+                <span><DeckIcon name="folder" /> {{ scope(token.projectId) }}</span>
+              </div>
               <dl>
                 <div><dt>创建时间</dt><dd>{{ time(token.createdAt) }}</dd></div>
                 <div><dt>最后使用</dt><dd>{{ token.lastUsedAt ? time(token.lastUsedAt) : '尚未使用' }}</dd></div>
@@ -143,14 +146,15 @@ async function revoke() {
                 <div v-else><dt>到期时间</dt><dd>{{ token.expiresAt ? time(token.expiresAt) : '长期有效' }}</dd></div>
               </dl>
               <div class="buttons">
+                <details><summary>查看 Token ID</summary><code>{{ token.id }}</code></details>
                 <button v-if="!token.lastUsedAt && tokenState(token) === 'active'" class="setup-link"
                   @click="guide?.showSetup()">配置并验证 →</button>
-                <button :disabled="busy" @click="open(token,'audit')">使用记录</button>
+                <button :disabled="busy" @click="open(token,'audit')"><DeckIcon name="clock" /> 使用记录</button>
                 <button v-if="!token.revokedAt" class="danger" :disabled="busy" @click="open(token,'revoke')">吊销</button>
               </div>
             </article>
           </template>
-          <footer>这里只展示通过控制台签发的 Token。环境变量中的旧凭据需要在服务端维护。</footer>
+          <footer>仅列出控制台签发的 Token。旧环境凭据请在服务端维护。</footer>
         </section>
         <SetupGuide ref="guide" :project-id="projectId" :task-id="taskId" @refresh="showLatestUsage" :loading="loading" />
       </div>
@@ -164,7 +168,7 @@ async function revoke() {
       <template v-if="mode === 'audit'">
         <p v-if="busy" role="status">正在加载…</p>
         <template v-else-if="!dialogError">
-          <p v-if="!entries.length">暂无使用记录。请在 Agent 运行环境中验证身份，再刷新授权列表。</p>
+          <p v-if="!entries.length">暂无使用记录。请在 Agent 环境验证身份后刷新。</p>
           <template v-else>
             <p>最近 {{ entries.length }} 条记录，最多显示 100 条。</p>
             <ol>

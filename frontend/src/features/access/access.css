@@ -1,15 +1,17 @@
 .agent-access { min-height: 100vh; font-size: 14px; overflow-wrap: anywhere; background: var(--bg-gradient) }
-.agent-access main { max-width: 1380px; margin: auto; padding: 28px 4vw 56px }
+.agent-access main { max-width: 1440px; margin: auto; padding: 24px 4vw 56px }
 .agent-access :is(h1,h2,h3,p) { margin: 0 }
-.agent-access h1 { font-size: 28px; letter-spacing: -.03em }
-.agent-access h2 { font-size: 19px }
+.agent-access h1 { font-size: 26px; letter-spacing: -.03em }
+.agent-access h2 { font-size: 18px; letter-spacing: -.02em }
+.agent-access .surface h2 { display: flex; align-items: center; gap: 9px }
+.agent-access .surface h2 .deck-icon { color: var(--accent); width: 20px; height: 20px }
 .agent-access h3 { font-size: 17px }
-.agent-access :is(small, footer, .subtitle, dt) { color: var(--text-secondary) }
+.agent-access :is(small, footer, .subtitle, dt) { color: var(--muted) }
 .agent-access :is(.subtitle,.first p) { text-wrap: balance }
 .agent-access .subtitle { margin: 2px 0 24px }
 .agent-access :is(main,dialog) :is(button, input, select) {
   font: inherit; background: var(--card-bg); color: inherit; padding: 8px 12px;
-  border: 1px solid var(--border-color); border-radius: 8px; min-width: 0; max-width: 100%;
+  border: 1px solid var(--border-color); border-radius: 9px; min-width: 0; max-width: 100%;
 }
 .agent-access :is(main,dialog) :is(a,summary) {
   color: var(--accent); font-weight: 600; cursor: pointer;
@@ -17,45 +19,68 @@
 .agent-access :is(main,dialog) a:hover { text-decoration: underline }
 .agent-access :is(main,dialog) :is(button,input,select,a,summary):focus-visible,
 .agent-access .credentials:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
-.agent-access :is(main,dialog) button { cursor: pointer }
+.agent-access :is(main,dialog) button {
+  cursor: pointer; font-weight: 550; transition: background .15s, border-color .15s;
+}
+.agent-access :is(.credentials,dialog) button { display: inline-flex; align-items: center; justify-content: center; gap: 6px }
+.agent-access .buttons .deck-icon { width: 16px; height: 16px }
+.agent-access dialog :is(input,select) { min-height: 42px }
 .agent-access :is(main,dialog) button:hover { background: var(--wash); color: var(--accent) }
 .agent-access :is(main,dialog) button:disabled { cursor: default; opacity: .55 }
 .agent-access :is(main,dialog) button.primary {
-  background: var(--accent); border-color: var(--accent); color: var(--card-bg); font-weight: 650;
+  background: var(--accent); border-color: var(--accent); color: var(--accent-on); font-weight: 650;
 }
 .agent-access :is(main,dialog) button.primary:hover { filter: brightness(.93) }
 .agent-access .columns {
-  display: grid; align-items: start; gap: 24px; grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr);
+  display: grid; align-items: start; gap: 22px; grid-template-columns: minmax(0, 1.22fr) minmax(350px, 1fr);
 }
 .agent-access :is(.surface,dialog) {
   background: var(--card-bg); color: inherit; box-shadow: var(--shadow-sm);
-  border: 1px solid var(--card-border); border-radius: 14px;
+  border: 1px solid var(--card-border); border-radius: 16px;
 }
 .agent-access .credentials > :is(article, p, div, footer) { padding: 20px 24px }
 .agent-access .credentials > :not(:first-child) { border-top: 1px solid var(--border-color) }
 .agent-access .credentials { scroll-margin-top: 24px }
 .agent-access .credentials footer { font-size: 12px }
-.agent-access .credentials summary { font-size: 13px; width: fit-content }
+.agent-access .credentials summary { font-size: 13px; width: fit-content; color: var(--muted); font-weight: 500 }
+.agent-access .credentials summary:hover { color: var(--accent) }
+.agent-access .credentials details { margin-right: auto; max-width: 100% }
+.agent-access .credentials details[open] { flex-basis: 100% }
 .agent-access .credentials code { font-size: 12px; user-select: all }
 .agent-access .credentials .guide-link { display: none }
-.agent-access .credentials button.setup-link { margin-right: auto; color: var(--accent); background: var(--wash); font-weight: 600; border-color: transparent }
+.agent-access .credentials button.setup-link { color: var(--accent); background: var(--wash); font-weight: 600; border-color: transparent }
 .agent-access .credentials button.setup-link:hover { border-color: currentColor }
-.agent-access .credentials h2 small { font-size: 13px; font-weight: 500; margin-left: 6px }
+.agent-access .credentials h2 small { font-size: 12px; font-weight: 600; background: var(--bg-color); padding: 2px 8px; border-radius: 8px }
 .agent-access :is(.line,.buttons) { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
 .agent-access .line { justify-content: space-between }
 .agent-access .buttons { justify-content: end; margin-top: 18px }
-.agent-access .credentials .first { text-align: center; padding-block: 54px }
-.agent-access .first svg { color: var(--accent) }
-.agent-access .first p { margin: 8px 0 18px; color: var(--text-secondary) }
-.agent-access .state { border-radius: 6px; padding: 2px 8px; font-size: 12px; background: var(--bg-secondary) }
-.agent-access .state.active { color: var(--accent); background: var(--wash) }
+.agent-access .credentials .first { text-align: center; padding-block: 56px }
+.agent-access .first > svg {
+  color: var(--accent); background: var(--wash); padding: 14px; width: 62px; height: 62px;
+  border-radius: 19px; margin-bottom: 13px;
+}
+.agent-access .first h3 { font-size: 20px; letter-spacing: -.02em }
+.agent-access .first p { margin: 8px auto 20px; max-width: 32em; color: var(--muted) }
+.agent-access .state {
+  display: inline-flex; align-items: center; gap: 6px; border-radius: 20px; padding: 3px 10px;
+  font-size: 12px; font-weight: 600; background: var(--bg-secondary);
+}
+.agent-access .state::before { content: ""; background: currentColor; width: 6px; height: 6px; border-radius: 50% }
+.agent-access .state.active { color: var(--status-completed-text); background: var(--status-completed-bg) }
 .agent-access .expired { color: var(--priority-high-text); background: var(--priority-high-bg) }
 .agent-access :is(.danger,.revoked,[role=alert]) { color: var(--priority-urgent-text) }
 .agent-access :is(main,dialog) :is(button.danger:hover,.revoked) { color: var(--priority-urgent-text); background: var(--priority-urgent-bg) }
-.agent-access .policy { margin: 5px 0; font-weight: 500 }
-.agent-access dl { display: flex; flex-wrap: wrap; gap: 10px 6%; font-size: 13px }
+.agent-access .policy, .agent-access .policy span { display: flex; align-items: center; flex-wrap: wrap; gap: 6px }
+.agent-access .policy { margin: 8px 0; font-size: 13px; color: var(--muted); gap: 12px }
+.agent-access .policy span:first-child { font-weight: 600; color: var(--accent); background: var(--wash); padding: 2px 9px; border-radius: 6px }
+.agent-access .policy .deck-icon { width: 15px; height: 15px }
+.agent-access dl {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px),1fr));
+  margin: 16px 0; gap: 12px; font-size: 13px;
+  border-radius: 10px; padding: 13px 16px; background: var(--bg-color);
+}
 .agent-access dd { margin: 2px 0 0; font-variant-numeric: tabular-nums }
-.agent-access dialog { width: min(490px,94vw); padding: 24px; max-height: 90dvh; overflow: auto }
+.agent-access dialog { box-shadow: var(--shadow-lg); width: min(490px,94vw); padding: 24px; max-height: 90dvh; overflow: auto }
 .agent-access dialog::backdrop { background: #101b2f77; backdrop-filter: blur(4px) }
 .agent-access dialog p { margin: 16px 0 }
 .agent-access dialog.audit { width: min(660px,94vw) }
@@ -63,10 +88,14 @@
 .agent-access .audit li { border-top: 1px solid var(--border-color); padding: 10px 0 }
 @media (max-width: 860px) {
   .agent-access .columns { grid-template-columns: minmax(0,1fr); gap: 16px }
-  .agent-access .credentials .guide-link { display: inline-block; padding-inline: 8px; font-size: 13px; color: var(--accent) }
+  .agent-access .credentials .guide-link { display: inline-flex; padding-inline: 8px; font-size: 13px; color: var(--accent) }
   .agent-access main { padding-block: 18px 42px }
   .agent-access h1 { font-size: 24px }
   .agent-access dialog { padding: 18px }
+  .agent-access .credentials .first { padding-block: 36px }
+  .agent-access .credentials details { flex-basis: 100% }
+  .agent-access .credentials summary { padding-block: 6px }
+  .agent-access .credentials article .buttons { justify-content: start }
   .agent-access :is(main,dialog) :is(button,input,select) { min-height: 42px }
   .agent-access dialog :is(input,select) { font-size: 16px }
   .agent-access .credentials > :is(article, p, div, footer), .agent-access .surface.guide { padding-inline: 16px }

@@ -1,5 +1,6 @@
 // Vue Router Setup
 import { createRouter, createWebHistory } from 'vue-router'
+import { isTaskView } from '../features/tasks/model'
 import { useAuthStore } from '../stores/auth'
 import { checkAuth } from '../api/auth'
 import LoginPage from '../pages/LoginPage.vue'
@@ -54,7 +55,7 @@ router.beforeEach(async to => {
     // Only carry the route name and resource IDs. URLs can contain private parameters.
     const query: Record<string, string> = { page: String(to.name) }
     const view = to.query.view
-    if (to.name === 'tasks' && (view === 'all' || view === 'owner' || view === 'unassigned')) query.view = view
+    if (to.name === 'tasks' && isTaskView(view)) query.view = view
     for (const key of ['project', 'task']) {
       const value = to.query[key]
       if (typeof value === 'string' && value.length <= 200) query[key] = value

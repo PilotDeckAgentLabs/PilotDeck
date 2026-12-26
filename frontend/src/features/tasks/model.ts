@@ -1,8 +1,15 @@
 import type { Priority } from '../../api/priority'
 
+const taskViews = ['all', 'owner', 'mine', 'queue', 'active', 'done', 'unassigned'] as const
+export function isTaskView(value: unknown): value is typeof taskViews[number] {
+  return taskViews.some(view => view === value)
+}
+
+export type ExecutionMode = 'agent' | 'owner'
 export type TaskState = 'unrouted' | 'todo' | 'assigned' | 'running' | 'waiting' | 'paused' | 'review' | 'done'
 export type TaskAction = 'assess' | 'sent' | 'recover' | 'route' | 'assign' | 'claim' | 'step' | 'milestone' | 'request' | 'pause'
   | 'clarify' | 'respond' | 'complete' | 'approve' | 'deny' | 'recall' | 'deliver' | 'return' | 'finalize' | 'revise'
+  | 'changeExecution' | 'ownerProgress'
 export type TaskEventKind = 'create' | TaskAction
 export type TaskRole = 'worker' | 'supervisor' | 'owner'
 
@@ -21,11 +28,13 @@ export interface SupervisorRound {
   queues: Record<string, string[]>
 }
 export interface NewTask {
+  executionMode: ExecutionMode; executionReason: string
   area: string
   title: string; goal: string; acceptance: string; priority: Priority
   projectId: string; parentId: string
 }
 export interface TaskIdentity {
+  executionMode?: ExecutionMode; executionReason?: string
   observedSessionId?: string | null
   area?: string | null; finding?: 'uncertain' | 'open' | 'in_progress' | null; sentAt?: string | null
   id: string; projectId: string | null; version: number
@@ -58,6 +67,7 @@ export interface Report extends Delivery {
   version: number; at: string; summary: string; checks: string; followup: string; change: string
 }
 export interface TaskEvent {
+  executionMode?: ExecutionMode; executionReason?: string
   observedSessionId?: string; effect?: string; chart?: Delivery['chart']; workspaceVersion?: number; finding?: TaskIdentity['finding']
   tokenId?: string; tokenName?: string; workerTokenId?: string
   version: number; at: string; action: TaskEventKind; actor: TaskRole
@@ -80,4 +90,4 @@ export type TaskField = 'observedSessionId' | 'effect' | 'finding' | 'projectId'
   | 'workerTokenId'
   | 'next' | 'stage' | 'detail' | 'artifact' | 'kind' | 'resume' | 'work' | 'result'
   | 'verification' | 'limits' | 'value' | 'summary' | 'checks' | 'followup'
-export type ActionFields = Partial<Record<TaskField, string>> & { workspaceVersion?: number; previewPng?: string }
+export type ActionFields = Partial<Record<TaskField, string>> & { executionMode?: ExecutionMode; workspaceVersion?: number; previewPng?: string }

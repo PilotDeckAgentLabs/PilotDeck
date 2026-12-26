@@ -50,27 +50,33 @@ function onFocusOut(event: FocusEvent) {
 <style scoped>
 .console-header { background: var(--header-bg); border-bottom: 1px solid var(--border-color); font-size: 14px }
 .header-inner, .links, .tools, .brand, .options, .links a { display: flex; align-items: center }
-.header-inner { max-width: 1440px; margin: auto; padding: 0 4vw; gap: 24px; min-height: 68px }
-.brand { gap: 6px; font-size: 21px; font-weight: 800; letter-spacing: -.04em }
+.header-inner { max-width: 1440px; margin: auto; padding: 0 4vw; gap: clamp(24px, 3vw, 52px); min-height: 70px }
+.brand { gap: 8px; font-size: 22px; font-weight: 750; letter-spacing: -.045em }
 .brand img { height: 34px; width: 34px; object-fit: contain; mix-blend-mode: multiply }
 [data-theme="dark"] .brand img { mix-blend-mode: screen }
-.links { gap: 4px; align-self: stretch }
+.links { gap: 4px }
 .links a {
-  position: relative; height: 100%; gap: 7px; padding: 8px 13px; color: var(--text-secondary);
+  position: relative; gap: 8px; padding: 9px 15px; border-radius: 10px; color: var(--text-secondary);
   white-space: nowrap; font-weight: 500;
 }
 .links a.router-link-active, .links a:hover { color: var(--accent) }
-.links a.router-link-active { font-weight: 700 }
-.links a.router-link-active::after { content: ""; position: absolute; inset: auto 10px -1px; height: 3px; background: currentColor; border-radius: 3px }
+.links a:hover { background: var(--bg-color) }
+.links a.router-link-active { font-weight: 650; background: var(--wash) }
+header.console-header a { text-decoration: none }
 .tools { margin-left: auto; gap: 10px; position: relative }
-.options { gap: 3px }
+.options { gap: 2px }
+@media (min-width: 1101px) {
+  .options:not(:last-child) { border-right: 1px solid var(--border-color); padding-right: 12px; margin-right: 8px }
+  .options :deep(button) { font-size: 13px; gap: 5px; padding-inline: 9px }
+  .options :deep(button[title="退出登录"] span) { display: none }
+}
 .tools :deep(button) {
   display: inline-flex; gap: 6px; align-items: center; justify-content: center; white-space: nowrap;
   color: var(--text-secondary); font: inherit; padding: 8px 10px; min-height: 38px;
   background: transparent; border-radius: 9px; border: 1px solid transparent;
 }
 .tools :deep(button:hover) { background: var(--bg-secondary); color: var(--text-primary) }
-.tools :deep(button.primary) { background: var(--accent); color: var(--card-bg); padding-inline: 15px; font-weight: 650 }
+.tools :deep(button.primary) { background: var(--accent); color: var(--accent-on); padding-inline: 16px; font-weight: 600; box-shadow: 0 2px 4px color-mix(in srgb,var(--accent) 18%,transparent) }
 .tools :deep(button.primary:hover) { filter: brightness(.94) }
 .tools :deep(button:disabled) { cursor: default; opacity: .5 }
 .tools .menu-trigger { display: none }
@@ -91,10 +97,10 @@ function onFocusOut(event: FocusEvent) {
   .options :deep(button) { min-height: 42px; justify-content: flex-start; padding-inline: 12px }
 }
 @media (max-width: 860px) {
-  .header-inner { flex-wrap: wrap; justify-content: space-between; gap: 2px; padding-top: 7px }
+  .header-inner { flex-wrap: wrap; justify-content: space-between; gap: 5px; padding: 10px 16px 0 }
   .links { order: 3; width: 100%; justify-content: space-between }
   .links a { min-height: 42px; padding: 6px 3px; gap: 4px; font-size: 13px }
-  .links a.router-link-active::after { inset-inline: 1px }
+  .links a.router-link-active { background: none; box-shadow: inset 0 -2px var(--accent); border-radius: 0 }
   .brand { font-size: 18px; gap: 4px }
   .brand img { width: 28px; height: 28px }
   .tools :deep(button.primary) { font-size: 13px; padding-inline: 10px }

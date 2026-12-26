@@ -69,6 +69,7 @@ def supervisor_round(path: str, scope: str | None) -> dict:
     queues: dict[str, list[str]] = {
         key: []
         for key in (
+            "ownerExecution",
             "mappingChanged",
             "clarification",
             "route",
@@ -87,6 +88,9 @@ def supervisor_round(path: str, scope: str | None) -> dict:
     }
     for task in tasks:
         state = task["state"]
+        if state != "done" and task["executionMode"] == "owner":
+            queues["ownerExecution"].append(task["id"])
+            continue
         if task["lastAction"] == "clarify":
             queue = "clarification"
         elif state == "todo":
@@ -172,6 +176,8 @@ def mutate(
         if task_id:
             task = repo.get(db, task_id)
             check_scope(task, agent)
+            if task["executionMode"] == "owner" and role != "owner":
+                raise TaskError("本人执行的任务只允许 Owner 操作", 403)
             if role == "worker":
                 check_assignment(task, body)
             if (
@@ -217,6 +223,8 @@ def mutate(
         task["lastAction"] = action
         task["lastDetail"] = event.get("detail", "")
         event["version"] = task["version"]
+        event["executionMode"] = task["executionMode"]
+        event["executionReason"] = task["executionReason"]
         event["sessionId"] = task["sessionId"]
         event["agent"] = task["agent"]
         repo.save(db, task, event)

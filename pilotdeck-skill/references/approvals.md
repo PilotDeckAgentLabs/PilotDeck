@@ -2,6 +2,10 @@
 
 主管用 `python scripts/pilotdeck.py approvals` 查看待审列表，可加 `--project PROJECT_ID`。每项返回任务 ID、标题、项目 ID、请求 ID、类型、请求内容、恢复条件和发起时间。`python scripts/pilotdeck.py get TASK_ID` 查询完整上下文和历史决定。归属待确认的任务另在 `tasks` 中查看 `unrouted` 状态。
 
+## 主导权与审批
+
+本人主导的任务留在本人待推进队列。Agent 主导的任务如涉及登录、发布或其他受限动作，仍须单独暂停并申请授权。标记、移交和补充说明都不会自动通过审批。需更改主导权时遵循[登记与移交](tasks.md)。
+
 ## Owner 补充说明
 
 待确认项目、待审批、暂停和待验收均可由 Owner 在任务详情选择「补充说明」。填写事实、更正或处理要求，勿包含凭据。

@@ -1,5 +1,9 @@
 <script setup lang="ts">
 const paths = {
+  signout: 'M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5 M9 12h12m-4-4 4 4-4 4',
+  launch: 'M5 19 19 5M7 5h12v12',
+  completed: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12l3 3 5-6',
+  person: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21a8 7 0 0 1 16 0',
   tasks: 'M4 5h3v3H4z M11 6.5h9 M4 12l1.5 1.5 3-3 M11 12h9 M4 17h3v3H4z M11 18.5h9',
   spaces: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 17.5h7 M17.5 14v7',
   folder: 'M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 10h18',

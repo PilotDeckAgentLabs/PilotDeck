@@ -95,7 +95,7 @@ defineExpose({ open })
           <option value="supervisor">主管</option>
         </select>
       </label>
-      <small>{{ role === 'worker' ? '领取与回报指定项目和会话的任务。建议在委派时绑定此 Token。' : '可创建任务、委派、代记与验收。人工审批仍由管理员决定。' }}</small>
+      <small>{{ role === 'worker' ? '领取任务并回报进度。委派时可绑定此 Token。' : '可建任务、委派、代记与验收。审批仍由管理员决定。' }}</small>
       <label>项目范围
         <select v-model="scope" required>
           <option value="" disabled>选择授权范围</option>
@@ -128,9 +128,10 @@ defineExpose({ open })
 </template>
 
 <style scoped>
-label { display: grid; gap: 5px; margin-top: 16px }
-small { display: block; margin-top: 5px; color: var(--text-secondary) }
-.warning { color: var(--priority-high-text) }
+label { display: grid; gap: 6px; margin-top: 16px; font-weight: 600 }
+label :is(input,select) { font-weight: 400; width: 100% }
+small { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; text-wrap: pretty }
+.warning { color: var(--priority-high-text); background: var(--priority-high-bg); padding: 7px 10px; border-radius: 8px }
 .secret { display: block; padding: 14px; background: var(--bg-secondary); border-radius: 10px; user-select: all }
 @media print { dialog { display: none !important } }
 </style>

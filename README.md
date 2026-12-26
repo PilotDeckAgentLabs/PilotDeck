@@ -20,7 +20,7 @@ English | [简体中文](README.zh-CN.md)
   <a href="https://github.com/PilotDeckAgentLabs/PilotDeck/stargazers"><img src="https://img.shields.io/github/stars/PilotDeckAgentLabs/PilotDeck?style=social" alt="GitHub Stars" /></a>
 </p>
 
-**PilotDeck** turns a Markdown backlog into work you can review. Use it to coordinate creative projects, outreach and research. A supervisor recommends one task at a time, a project session executes it and the human owner resolves decisions and login requests.
+**PilotDeck** turns a Markdown backlog into work you can review. Use it to coordinate creative projects, outreach and research. Choose personal or Agent-led work for each task. A supervisor recommends one eligible task at a time, a project session executes it and the owner handles decisions and sign-ins.
 
 The task center shows who has picked up each assignment, where it stalled and what was delivered. Review artifacts, charts and evidence before starting a follow-up. Model usage and cost remain optional project statistics.
 
@@ -43,6 +43,10 @@ python pilotdeck-skill/scripts/pilotdeck.py whoami
 ```
 
 [Install and verify](docs/agent/PILOTDECK_SKILL.md) · [API and access rules](server/docs/API_REFERENCE.md)
+
+Use `- [ ] [Owner] …` for work you will do yourself and `- [ ] [Agent] …` for a delegation candidate. Without a marker, the supervisor checks the goal, constraints, inputs, authorization and acceptance criteria. Unclear work stays with you. Markers never grant permission.
+
+Open **我来推进** (`/tasks?view=mine`) to see personal tasks and reasons, record progress, finish with a report or hand a task back to the Agent. New API clients should send `executionMode` (`owner` by default, `agent` for delegation) and `executionReason`. Older stored tasks keep their previous behavior.
 
 Open `/workspaces` to verify local folders, note paths, Codex project identifiers and responsible sessions. Use `round checklist.md` for one read-only supervisor pass. The host controls scheduling, messaging and note edits. See [supervisor workflow](pilotdeck-skill/references/supervision.md).
 

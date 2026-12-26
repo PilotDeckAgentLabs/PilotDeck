@@ -12,6 +12,7 @@ export const labels: Record<TaskField, string> = {
 }
 
 export const fields: Record<TaskAction, TaskField[]> = {
+  changeExecution: ['detail'], ownerProgress: ['detail','next'],
   clarify: ['detail'], respond: ['detail'], complete: ['detail'],
   assess: ['finding','observedSessionId','detail','artifact','effect','next'], sent: ['detail'],
   recover: ['detail','agent','sessionId','workspace','codexProjectId','work','result','artifact','verification','limits','value'],
@@ -23,6 +24,7 @@ export const fields: Record<TaskAction, TaskField[]> = {
 }
 
 export const requiredFields: Partial<Record<TaskAction, TaskField[]>> = {
+  changeExecution: ['detail'], ownerProgress: ['detail'],
   assign: ['agent','sessionId'], assess: ['detail'], sent: ['detail'], deny: ['detail'],
   step: ['detail'], milestone: ['detail'], request: ['kind','detail','resume'],
   recall: ['detail'], pause: ['detail'], return: ['detail'],

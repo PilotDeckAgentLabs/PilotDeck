@@ -1,7 +1,7 @@
 <template>
-  <div class="filters">
+  <div class="filters" role="group" aria-label="项目筛选与排序">
     <div class="filter-group">
-      <label for="status-filter">状态筛选：</label>
+      <label for="status-filter">状态</label>
       <select
         id="status-filter"
         :value="filters.status"
@@ -17,22 +17,22 @@
     </div>
 
     <div class="filter-group">
-      <label for="priority-filter">优先级筛选：</label>
+      <label for="priority-filter">优先级</label>
       <select
         id="priority-filter"
         :value="filters.priority"
         @change="onFilterChange('priority', ($event.target as HTMLSelectElement).value)"
       >
         <option value="">全部优先级</option>
-        <option value="low">低</option>
-        <option value="medium">中</option>
-        <option value="high">高</option>
+        <option value="low">低优先级</option>
+        <option value="medium">中优先级</option>
+        <option value="high">高优先级</option>
         <option value="urgent">紧急</option>
       </select>
     </div>
 
     <div class="filter-group">
-      <label for="sort-mode">排序：</label>
+      <label for="sort-mode">排序</label>
       <select
         id="sort-mode"
         :value="sortMode"
@@ -43,40 +43,39 @@
       </select>
     </div>
 
-    <div class="filter-group">
-      <label>视图：</label>
-      <div class="view-toggle">
-        <button
-          class="btn-view"
-          :class="{ active: viewMode === 'card' }"
-          :aria-pressed="viewMode === 'card'"
-          @click="onViewModeChange('card')"
-          title="卡片视图"
-        >
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="3" width="7" height="7"></rect>
-            <rect x="14" y="3" width="7" height="7"></rect>
-            <rect x="14" y="14" width="7" height="7"></rect>
-            <rect x="3" y="14" width="7" height="7"></rect>
-          </svg>
-        </button>
-        <button
-          class="btn-view"
-          :class="{ active: viewMode === 'list' }"
-          :aria-pressed="viewMode === 'list'"
-          @click="onViewModeChange('list')"
-          title="列表视图"
-        >
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="8" y1="6" x2="21" y2="6"></line>
-            <line x1="8" y1="12" x2="21" y2="12"></line>
-            <line x1="8" y1="18" x2="21" y2="18"></line>
-            <line x1="3" y1="6" x2="3.01" y2="6"></line>
-            <line x1="3" y1="12" x2="3.01" y2="12"></line>
-            <line x1="3" y1="18" x2="3.01" y2="18"></line>
-          </svg>
-        </button>
-      </div>
+    <div class="view-toggle" role="group" aria-label="项目视图">
+      <button
+        class="btn-view"
+        :class="{ active: viewMode === 'card' }"
+        :aria-pressed="viewMode === 'card'"
+        @click="onViewModeChange('card')"
+        title="卡片视图" aria-label="卡片视图"
+      >
+        <svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7"></rect>
+          <rect x="14" y="3" width="7" height="7"></rect>
+          <rect x="14" y="14" width="7" height="7"></rect>
+          <rect x="3" y="14" width="7" height="7"></rect>
+        </svg>
+        <span>卡片</span>
+      </button>
+      <button
+        class="btn-view"
+        :class="{ active: viewMode === 'list' }"
+        :aria-pressed="viewMode === 'list'"
+        @click="onViewModeChange('list')"
+        title="列表视图" aria-label="列表视图"
+      >
+        <svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="8" y1="6" x2="21" y2="6"></line>
+          <line x1="8" y1="12" x2="21" y2="12"></line>
+          <line x1="8" y1="18" x2="21" y2="18"></line>
+          <line x1="3" y1="6" x2="3.01" y2="6"></line>
+          <line x1="3" y1="12" x2="3.01" y2="12"></line>
+          <line x1="3" y1="18" x2="3.01" y2="18"></line>
+        </svg>
+        <span>列表</span>
+      </button>
     </div>
   </div>
 </template>
@@ -103,108 +102,49 @@ function onViewModeChange(mode: ViewMode) {
 </script>
 
 <style scoped>
-.filters {
-  display: flex;
-  gap: 20px;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 20px;
+.filters, .filter-group, .view-toggle, .btn-view { display: flex; align-items: center }
+.filters { gap: 20px; padding: 13px 16px; margin-bottom: 20px; font-size: 14px; color: var(--text-secondary) }
+.filter-group { gap: 8px; min-width: 0 }
+.filter-group label { white-space: nowrap }
+.filter-group select {
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 10px;
   background: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: var(--border-radius);
-  margin-bottom: 24px;
-  backdrop-filter: var(--backdrop-blur);
-  box-shadow: var(--shadow-sm);
+  color: var(--text-primary);
+  border-radius: 9px;
+  font: inherit;
+  cursor: pointer;
 }
-
-.filter-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.filter-group label {
-  font-size: 14px;
-  color: var(--text-secondary);
+.filter-group select:hover { border-color: var(--accent) }
+.view-toggle { margin-left: auto; background: var(--bg-color); border-radius: 10px; padding: 3px; gap: 2px }
+.btn-view {
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 8px;
+  justify-content: center;
+  gap: 6px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
   white-space: nowrap;
 }
-
-.filter-group select {
-  padding: 6px 12px;
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  background: var(--card-bg);
-  color: var(--text-primary);
-  font-size: 14px;
-  cursor: pointer;
-  transition: border-color 0.2s;
+.btn-view:hover { color: var(--accent) }
+.btn-view.active { background: var(--card-bg); color: var(--accent); font-weight: 650; box-shadow: var(--shadow-sm) }
+.icon { width: 16px; height: 16px }
+@media (max-width: 900px) {
+  .filters { gap: 12px }
+  .filter-group { flex: 1 }
+  .filter-group label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
+  .filter-group select { width: 100% }
 }
-
-.filter-group select:hover {
-  border-color: var(--primary-color);
-}
-
-.filter-group select:focus {
-  outline: none;
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
-}
-
-.view-toggle {
-  display: flex;
-  gap: 4px;
-  background: var(--bg-color);
-  padding: 4px;
-  border-radius: 6px;
-}
-
-.btn-view {
-  background: transparent;
-  border: none;
-  color: var(--text-secondary);
-  min-width: 36px;
-  min-height: 36px;
-  padding: 6px 8px;
-  border-radius: 4px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.2s;
-}
-
-.btn-view:hover {
-  background: var(--wash);
-}
-
-.btn-view.active {
-  background: var(--accent);
-  color: var(--card-bg);
-}
-
-.btn-view .icon {
-  width: 18px;
-  height: 18px;
-  stroke: currentColor;
-}
-
 @media (max-width: 680px) {
-  .filters {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    padding: 14px;
-    margin-bottom: 14px;
-  }
-
-  .filter-group {
-    display: grid;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  .filter-group select, .view-toggle { min-height: 44px }
-  .filter-group select { min-width: 0; padding: 6px }
-  .btn-view { flex: 1 }
+  .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; margin-bottom: 14px }
+  .view-toggle { margin-left: 0 }
+  .filter-group select { min-height: 44px; padding: 4px; font-size: 16px }
+  .btn-view { flex: 1; padding: 0 4px; min-height: 40px; gap: 4px; font-size: 13px }
 }
+@media (max-width: 390px) { .btn-view .icon { display: none } }
 </style>

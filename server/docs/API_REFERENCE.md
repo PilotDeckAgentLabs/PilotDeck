@@ -62,9 +62,19 @@ Owner and supervisor only. A project-scoped credential sees its own project. Req
 | `GET /api/tasks/workspaces/<projectId>/history` | Prior and current revisions, newest first. |
 | `GET /api/tasks/round?projectId=ID` | Optional filter. One read transaction returns asOf, workspaces, tasks, queues of task IDs and recommended ID or null. stale overlaps assigned/running after 24 hours. No dispatch or scheduling. |
 
-Create tasks with optional area, sourceKey and sourceDigest from the local scan. All actions below require the latest task version.
+Create tasks with optional `area`, `sourceKey` and `sourceDigest` from the local scan. All actions below require the latest task version.
 
-- `assess` records detail and finding (open, uncertain, in_progress) before assignment. Optional `observedSessionId` links a thread inspected as evidence without granting worker access. The latter two block recommendation and assignment. `recover` moves a routed todo to review with provenance in detail and the normal delivery fields. It creates no worker grant.
+### Who leads the task
+
+`executionMode` is independent of project, lifecycle state and approvals. Send `"agent"` for delegated work or `"owner"` for personal work. Include a short `executionReason` for the owner. New requests that omit the mode default to `owner`. Existing stored tasks without a mode retain `agent` behavior. Board rows, snapshots and round tasks expose both fields.
+
+- `queues.ownerExecution` contains all open personal task IDs in scope. They never enter the automation queues, recommendation or worker inbox. The owner can record `ownerProgress` with required `detail` and optional `next` (omit to retain, send `""` to clear), `route` an unrouted task, `complete` with a note even without a project, or `revise` a completed report. Supervisors can read these tasks but cannot act on them.
+- `changeExecution` requires the target `executionMode` and a nonblank reason in `detail`. It keeps the current state and is available only in `unrouted`, `todo` and `paused`. Only the owner can hand personal work to an Agent. A supervisor can return Agent work to the owner. Confirm any external work has stopped and pause or recall active assignments first. Resolve pending decisions and reviews separately. Changing the mode clears the active assignment, preserves history and grants no permission to send or execute anything.
+- For a source-aware round, use the Skill's `round FILE`. Check `executionSupported` before automating. A checklist marker alone never grants approval.
+
+### Agent-led work
+
+- `assess` records detail and finding (open, uncertain, in_progress) before assignment. On `open` only, supply a nonblank `executionReason` to record verified context for a pre-existing Agent task without changing its mode. Optional `observedSessionId` links a thread inspected as evidence without granting worker access. The latter two block recommendation and assignment. `recover` moves a routed todo to review with provenance in detail and the normal delivery fields. It creates no worker grant.
 - On a mapped project, `assign` requires workspaceVersion and a confirmed sessionId. A changed mapping blocks a pending claim. Check the external session and recall before reassigning. Projects without mappings still accept manual assignments. `sent` records a confirmed notification once per pending handoff with projectId, sessionId and detail.
 - For unrouted, waiting, paused or review tasks, the owner can submit `clarify` or `complete` with nonblank `detail`. Include the matching `approvalId` whenever pending. Clarification keeps the original state and request open. The next round lists the task under `queues.clarification` with the latest note in `lastDetail`. A supervisor replies via `respond` with detail, current version and the same pending ID if applicable. The task then returns to its original queue.
 - Owner-only `complete` closes any pending request without granting approval and produces a report from the note and any delivery under review. This sets `ownerCompleted` and allows a null project. Neither action invokes external jobs or edits Markdown.

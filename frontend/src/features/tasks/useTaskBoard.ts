@@ -3,6 +3,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
 import { getBoard, getTask } from './api'
+import { isTaskView } from './model'
 import type { TaskBoard, TaskDetail, TaskIdentity } from './model'
 
 export function useTaskBoard() {
@@ -12,9 +13,8 @@ export function useTaskBoard() {
   const board = shallowRef<TaskBoard>({ projects: [], tasks: [] })
   const project = computed(() => String(route.query.project || ''))
   const view = computed(() => project.value ? 'project'
-    : route.query.view === 'unassigned' ? 'unassigned'
-    : route.query.view === 'owner' ? 'owner'
-    : route.query.view === 'all' || route.query.task ? 'all' : 'projects')
+    : isTaskView(route.query.view) ? route.query.view
+    : route.query.task ? 'all' : 'projects')
   const selected = shallowRef<TaskDetail>()
   const clock = ref(Date.now())
   const error = ref('')
@@ -26,7 +26,7 @@ export function useTaskBoard() {
   const projectNamesById = computed(() => new Map(projects.value.map(project => [project.id, project.name])))
   const projectName = (id: string | null) => id ? projectNamesById.value.get(id) || '项目未加载' : '待确认项目'
   const needsFollowup = (task: TaskIdentity) =>
-    ['running', 'assigned'].includes(task.state) && clock.value - Date.parse(task.updatedAt) >= 86_400_000
+    task.executionMode !== 'owner' && ['running', 'assigned'].includes(task.state) && clock.value - Date.parse(task.updatedAt) >= 86_400_000
 
   function navigate(projectId?: string | null, id?: string, list = 'all') {
     return router.push({ name: 'tasks', query: {

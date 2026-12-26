@@ -4,10 +4,13 @@ from dataclasses import dataclass
 from typing import Literal, TypedDict
 
 Role = Literal["owner", "supervisor", "worker"]
+ExecutionMode = Literal["agent", "owner"]
 TaskState = Literal[
     "unrouted", "todo", "assigned", "running", "waiting", "paused", "review", "done"
 ]
 TaskAction = Literal[
+    "changeExecution",
+    "ownerProgress",
     "route",
     "assess",
     "recover",
@@ -96,6 +99,8 @@ class Task(Assignment):
     goal: str
     acceptance: str
     reason: str
+    executionMode: ExecutionMode
+    executionReason: str
     projectId: str | None
     candidates: str
     parentId: str
@@ -137,6 +142,8 @@ class _EventHeader(TypedDict):
 class TaskEvent(_EventHeader, total=False):
     """Action-specific evidence. The service stamps version and assignment before saving."""
 
+    executionMode: ExecutionMode
+    executionReason: str
     tokenId: str
     tokenName: str
     workerTokenId: str

@@ -1,11 +1,12 @@
 """Authenticated task API. Human decisions always require an owner session."""
 
+from typing import get_args
+
 from flask import Blueprint, current_app, g, jsonify, request, session
 
 from ..domain.auth import authenticate_agent, supplied_token
 from . import repository as repo, workspaces
-from .workflow import TRANSITIONS
-from .model import TaskError, TaskQuery
+from .model import TaskAction, TaskError, TaskQuery
 from .service import list_tasks, read_task, mutate, supervisor_round
 
 bp = Blueprint("tasks", __name__)
@@ -107,9 +108,7 @@ def change(task_id=None):
     action = body.get("action")
     if not task_id:
         g.audit_action = "create"
-    elif isinstance(action, str) and any(
-        action in actions for actions in TRANSITIONS.values()
-    ):
+    elif isinstance(action, str) and action in get_args(TaskAction):
         g.audit_action = body["action"]
     result = mutate(database(), task_id, body, g.role, agent=g.get("agent"))
     return jsonify(success=True, data=result), (200 if task_id else 201)

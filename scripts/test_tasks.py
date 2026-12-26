@@ -40,7 +40,7 @@ class TaskTests(unittest.TestCase):
         self.worker.environ_base["HTTP_X_PM_AGENT_TOKEN"] = "test-runner"
         self.pid = self.lead.post("/api/projects", json={"name": "Studio"}).json["data"]["id"]
         self.assignment = dict(projectId=self.pid, sessionId="session")
-        self.body = dict(title="题目", goal="汇总", projectId=self.pid)
+        self.body = dict(title="题目", goal="汇总", projectId=self.pid, executionMode="agent")
         self.delivery = dict(work="分类", result="完成", verification="交叉检查", artifact="out.csv")
 
     def create(self, **overrides):
@@ -61,6 +61,133 @@ class TaskTests(unittest.TestCase):
         self.create()
         self.act("assign", client=self.lead, agent="Editor")
         self.act("claim")
+
+    def test_personal_execution_default_progress_and_report(self):
+        self.body.pop("executionMode")
+        self.create(projectId=None)
+        self.assertEqual(self.t["executionMode"], "owner")
+        self.assertTrue(self.t["executionReason"])
+        self.assertEqual(self.lead.get(self.path).json["data"]["availableActions"], [])
+        self.assertCountEqual(self.owner.get(self.path).json["data"]["availableActions"],
+                              ["route", "ownerProgress", "complete", "changeExecution"])
+        self.act("ownerProgress", 400, self.owner, detail=" ")
+        self.act("ownerProgress", client=self.owner, detail="已确认范围", next="联系作者")
+        self.assertEqual(self.t["state"], "unrouted")
+        self.act("route", client=self.owner)
+        self.act("ownerProgress", 409, self.owner, detail="过期", version=1)
+        self.act("ownerProgress", client=self.owner, detail="已整理名单")
+        self.assertEqual((self.t["state"], self.t["next"]), ("todo", "联系作者"))
+        self.act("complete", client=self.owner, detail="已联系作者")
+        self.assertEqual(self.t["state"], "done")
+        self.assertTrue(self.t["ownerCompleted"])
+        self.assertEqual(self.t["report"]["summary"], "已联系作者")
+        self.assertEqual(self.t["sessionId"], "")
+        self.assertEqual(self.owner.get(self.path).json["data"]["availableActions"], ["revise"])
+        self.act("revise", 403, self.lead, detail="代填", summary="修改", checks="检查")
+        self.act("revise", client=self.owner, detail="补充", summary="已回信", checks="已核对")
+        events = self.owner.get(self.path).json["data"]["events"]
+        self.assertEqual([e["detail"] for e in events if e["action"] == "ownerProgress"],
+                         ["已确认范围", "已整理名单"])
+        self.assertEqual(events[1]["next"], "联系作者")
+        self.assertEqual(events[-2]["report"]["summary"], "已联系作者")
+        self.assertEqual(events[-1]["report"]["version"], 2)
+        self.assertTrue(all(e["executionMode"] == "owner" for e in events))
+        self.assertTrue(all(e["executionReason"] == self.t["executionReason"] for e in events))
+
+    def test_personal_execution_is_not_delegable(self):
+        for invalid in ("", None, "auto", ["agent"]):
+            response = self.lead.post("/api/tasks", json=dict(self.body, executionMode=invalid))
+            self.assertEqual(response.status_code, 400)
+        self.create(executionMode="owner", executionReason="本人现场确认")
+        self.assertEqual(self.t["executionReason"], "本人现场确认")
+        for client in (self.worker, self.lead):
+            for action in ("assign", "claim", "sent", "assess", "recover", "request", "milestone",
+                           "ownerProgress", "changeExecution", "route", "respond", "complete"):
+                self.act(action, 403, client, executionMode="agent", agent="Other", detail="尝试代办")
+        for action in ("assign", "assess", "request", "recover", "claim", "sent", "step", "pause"):
+            self.act(action, 409, self.owner, agent="Other", detail="代记")
+        self.act("changeExecution", 400, self.owner, detail="缺少模式")
+        self.act("changeExecution", 400, self.owner, executionMode="agent", detail=" ")
+        self.act("changeExecution", 409, self.owner, executionMode="owner", detail="重复")
+        self.assertEqual(self.owner.get(self.path).json["data"]["version"], 1)
+        self.act("changeExecution", client=self.owner, executionMode="agent", detail="范围已授权")
+        self.assertEqual(self.t["executionReason"], "范围已授权")
+        self.act("ownerProgress", 409, self.owner, detail="尚未执行")
+        self.act("complete", 409, self.owner, detail="不能以本人执行绕过现有流程")
+        self.act("changeExecution", client=self.lead, executionMode="owner", detail="需要本人到场")
+        self.act("changeExecution", 403, self.lead, executionMode="agent", detail="改回")
+        self.assertEqual(self.owner.get(self.path).json["data"]["executionMode"], "owner")
+
+    def test_execution_change_keeps_approval_and_drops_old_assignment(self):
+        self.create()
+        self.act("assign", client=self.lead, agent="Editor", workspace="/work", codexProjectId="studio")
+        self.act("sent", client=self.lead, detail="已确认送达")
+        self.act("claim")
+        self.act("changeExecution", 409, self.owner, executionMode="owner", detail="仍在执行")
+        self.act("request", kind="发布", detail="申请发布", resume="发布内容")
+        pending = self.t["pending"]["id"]
+        self.act("changeExecution", 409, self.lead, executionMode="owner", detail="待批", approvalId=pending)
+        self.act("deny", client=self.owner, approvalId=pending, detail="暂停")
+        self.act("clarify", client=self.owner, detail="核对范围")
+        self.act("changeExecution", 409, self.lead, executionMode="owner", detail="未核对")
+        self.act("respond", client=self.lead, detail="已核对")
+        self.act("changeExecution", client=self.lead, executionMode="owner", detail="需要本人确认")
+        self.assertEqual(self.t["state"], "paused")
+        self.assertEqual(self.t["next"], "")
+        for key in ("agent", "sessionId", "workspace", "codexProjectId", "sentAt", "workerTokenId"):
+            self.assertFalse(self.t.get(key))
+        self.assertEqual(self.worker.get(self.path, query_string=self.assignment).status_code, 403)
+        self.act("ownerProgress", client=self.owner, detail="已联系")
+        self.act("changeExecution", client=self.owner, executionMode="agent", detail="可重新安排")
+        self.act("claim", 403)
+        self.assertNotIn("sentAt", self.t)
+        events = self.owner.get(self.path).json["data"]["events"]
+        self.assertEqual(events[1]["sessionId"], "session")
+        self.assertEqual(events[5]["approval"]["decision"], "deny")
+        self.assertEqual(events[5]["approval"]["id"], pending)
+        self.assertEqual(events[-3]["executionMode"], "owner")
+        self.assertEqual(events[-1]["executionMode"], "agent")
+        self.act("assign", client=self.lead, agent="Writer", sessionId="new")
+
+    def test_personal_tasks_are_separate_from_agent_recommendations(self):
+        self.create(priority="low", executionMode="owner")
+        low = self.t["id"]
+        self.create(priority="urgent", executionMode="owner", projectId=None)
+        urgent = self.t["id"]
+        snapshot = self.lead.get("/api/tasks/round").json["data"]
+        self.assertIsNone(snapshot["recommended"])
+        self.assertEqual(snapshot["queues"]["ownerExecution"], [urgent, low])
+        self.assertFalse(any(ids for key, ids in snapshot["queues"].items() if key != "ownerExecution"))
+        self.act("complete", client=self.owner, detail="已办")
+        self.create(priority="low")
+        snapshot = self.lead.get("/api/tasks/round").json["data"]
+        self.assertEqual(snapshot["recommended"], self.t["id"])
+        self.assertEqual(snapshot["queues"]["ready"], [self.t["id"]])
+        self.assertEqual(snapshot["queues"]["ownerExecution"], [low])
+        self.assertEqual(snapshot["queues"]["done"], [urgent])
+
+    def test_legacy_execution_reads_consistently_without_rewriting_history(self):
+        self.start()
+        with closing(connect(self.cfg.DB_FILE)) as db, db:
+            for table in ("tasks", "task_events"):
+                db.execute(f"""UPDATE {table} SET payload_json=json_remove(
+                           payload_json, '$.executionMode', '$.executionReason')""")
+        task = self.owner.get(self.path).json["data"]
+        rows = [task, *task["events"], *self.lead.get("/api/tasks").json["data"],
+                self.worker.get("/api/tasks", query_string=self.assignment).json["data"][0]]
+        for endpoint in ("board", "round"):
+            rows.extend(self.lead.get("/api/tasks/" + endpoint).json["data"]["tasks"])
+        for row in rows:
+            self.assertEqual((row["executionMode"], row["executionReason"]), ("agent", ""))
+        self.act("step", detail="继续")
+        with closing(connect(self.cfg.DB_FILE)) as db, db:
+            first = db.execute("SELECT payload_json FROM task_events WHERE version=1").fetchone()
+            self.assertNotIn("executionMode", json.loads(first[0]))
+            # Even an imported inconsistent snapshot must not expose an Owner task to a worker.
+            db.execute("UPDATE tasks SET payload_json=json_set(payload_json,'$.executionMode','owner')")
+        self.assertEqual(self.worker.get("/api/tasks", query_string=self.assignment).json["data"], [])
+        self.assertEqual(self.worker.get(self.path, query_string=self.assignment).status_code, 403)
+        self.act("step", 403, detail="不应写入")
 
     def test_observation_does_not_assign_or_grant_worker_access(self):
         self.create()
