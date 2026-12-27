@@ -463,6 +463,41 @@ def consume_google_flow(state: str) -> sqlite3.Row | None:
         return flow
 
 
+def _claim_imported_account(
+    db: sqlite3.Connection, flow: sqlite3.Row, email: str
+) -> sqlite3.Row | None:
+    # Only a fresh, authoritative login for an explicitly imported, locked
+    # account may consume the offline grant. A matching email alone never links.
+    if (
+        flow["purpose"] != "login"
+        or current_app.config["CLOUD_REGISTRATION"] != "closed"
+        or not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending_google_imports'"
+        ).fetchone()
+    ):
+        return None
+    account = db.execute(
+        """SELECT a.id, a.email FROM pending_google_imports p
+           JOIN accounts a ON a.id=p.account_id AND a.library_id=p.library_id
+           JOIN libraries l ON l.id=a.library_id
+           WHERE a.email=? AND p.email_digest=? AND a.password_hash=''
+           AND p.approved_at<=? AND p.expires_at>?
+           AND NOT EXISTS (SELECT 1 FROM google_identities WHERE account_id=a.id)
+           AND NOT EXISTS (SELECT 1 FROM browser_sessions WHERE account_id=a.id)""",
+        (
+            email,
+            sha256(email.encode()).hexdigest(),
+            flow["expires_at"] - GOOGLE_WINDOW,
+            int(time()),
+        ),
+    ).fetchone()
+    if account:
+        db.execute(
+            "DELETE FROM pending_google_imports WHERE account_id=?", (account["id"],)
+        )
+    return account
+
+
 def complete_google(
     flow: sqlite3.Row, subject: str, email: str, authoritative: bool
 ) -> str:
@@ -487,6 +522,8 @@ def complete_google(
             # Email is mutable. Only the verified Google subject selects a linked account.
             _new_session(db, linked, google=True)
             return "signed-in"
+        elif authoritative and (imported := _claim_imported_account(db, flow, email)):
+            account = imported
         else:
             if db.execute("SELECT 1 FROM accounts WHERE email=?", (email,)).fetchone():
                 return "password-required"

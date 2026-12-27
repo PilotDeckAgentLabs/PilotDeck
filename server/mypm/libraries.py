@@ -1,6 +1,7 @@
 """Bind all project and task operations to one verified library per request."""
 
 from contextlib import closing
+from hashlib import sha256
 from pathlib import Path
 import re
 import sqlite3
@@ -97,6 +98,30 @@ def configure_libraries(app: Flask) -> None:
     app.before_request(bind_cloud_library)
 
 
+def _agent_library_id(token: str) -> str | None:
+    from . import cloud_accounts
+
+    match = re.fullmatch(r"pd_([a-f0-9]{32})\.[a-zA-Z0-9_-]{43}", token)
+    if match:
+        return match[1] if cloud_accounts.library_exists(match[1]) else None
+    if not re.fullmatch(r"pd_[a-zA-Z0-9_-]{43}", token):
+        return None
+
+    # Only an offline import can route a self-hosted token. The library still
+    # verifies the original secret, expiration and revocation on every request.
+    with cloud_accounts._database() as db:
+        if not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='imported_agent_tokens'"
+        ).fetchone():
+            return None
+        row = db.execute(
+            """SELECT l.id FROM imported_agent_tokens t
+               JOIN libraries l ON l.id=t.library_id WHERE t.digest=?""",
+            (sha256(token.encode()).hexdigest(),),
+        ).fetchone()
+        return row["id"] if row else None
+
+
 def bind_cloud_library():
     from . import cloud_accounts
 
@@ -113,17 +138,11 @@ def bind_cloud_library():
 
     token = supplied_token()
     if token:
-        # Do not mix an owner session with an Agent identity. An ID in a token
-        # selects a candidate file only; the full token must verify in that file.
-        match = re.fullmatch(r"pd_([a-f0-9]{32})\.[a-zA-Z0-9_-]{43}", token)
-        if (
-            not match
-            or session.get("user_id")
-            or request.blueprint == "cloud_auth"
-            or not cloud_accounts.library_exists(match[1])
-        ):
+        if session.get("user_id") or request.blueprint == "cloud_auth":
             return jsonify(success=False, error="请提供有效的 Agent Token"), 401
-        library_id = match[1]
+        library_id = _agent_library_id(token)
+        if not library_id:
+            return jsonify(success=False, error="请提供有效的 Agent Token"), 401
     else:
         user = cloud_accounts.session_user()
         if not user:

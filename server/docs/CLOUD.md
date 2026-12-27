@@ -77,6 +77,18 @@ location / {
 }
 ```
 
+## 单账号自托管迁入 Cloud
+
+仅用于受信任的 v9 单用户库。由运维人员离线执行。先核实原账号归属和本人指定的 Gmail 或 Google Workspace 邮箱，确认 Google 登录可用，注册保持 `closed`。
+
+1. 隔离演练通过后停止源库写入。用 SQLite 在线备份取得独立快照，保留原库。停止 Cloud，备份整个数据目录，在副本完成以下操作。
+2. 生成随机 32 位小写十六进制库 ID。在源端执行 `python -m scripts.export_personal_library --source SNAPSHOT --output EXPORT --library-id LIBRARY_ID`。脚本逐表校验，排除本地用户口令。只将导出库经加密通道传至副本的 `libraries/LIBRARY_ID.db`，比对摘要，限制为服务账号读写。
+3. 在发布根目录用 Cloud 虚拟环境运行 `python -m scripts.import_personal_library --cloud-dir COPY`。通过受保护的标准输入提供 JSON 对象，字段为 `owner_id`（原用户 ID）、`created_at`（原创建时间的 Unix 秒数）、`email`（本人指定邮箱）和 `library_id`。禁止将真实输入写入命令参数、日志或版本库。重复账号、库或凭据映射会使事务失败。
+4. 校验账号与库归属、事件历史、凭据数量和外键。切换 Cloud 到新目录，始终只保留一个写入端。旧 Token 由摘要定位原库，再按原有角色、范围、到期和吊销状态验证。更新客户端地址或使用校验证书的 HTTPS 反向代理，避免重定向携带 Token 的请求。
+5. 本人在导入后 24 小时内重新发起「使用 Google 登录」。只有指定邮箱、Google 确认归属且未关联其他账号的身份可以完成这一次绑定。成功后按 Google 身份标识登录。需要密码时，在 Google 登录后 5 分钟内进入「我的账号」设置。超时未绑定时保持锁定，重新核实身份后再安排受控迁移。
+
+放行写入前可恢复原程序、数据目录和路由。Cloud 已有新写入时先停写并核对增量，切勿直接覆盖。验收时用原 Agent 调用 `whoami` 和项目列表，核对 Cloud 中的审计记录。
+
 ## 验收与维护
 
 - 从账号库 v1 升级前，先停写并备份完整 Cloud 数据目录。首次启动自动将 `accounts.db` 升至 v2，保留账号、库 ID 和已有会话。升级不修改业务库，自托管无需迁移。回退 v1 须恢复同一时点的数据和程序。

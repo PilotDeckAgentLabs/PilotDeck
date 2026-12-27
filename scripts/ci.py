@@ -126,6 +126,8 @@ def lint():
         "server/mypm",
         "pilotdeck-skill/scripts",
         "scripts/ci.py",
+        "scripts/export_personal_library.py",
+        "scripts/import_personal_library.py",
         "scripts/release_archive.py",
         "scripts/check_release.py",
         "scripts/smoke_test_api.py",
@@ -246,6 +248,8 @@ def assemble():
             "server/main.py",
             "server/mypm",
             "scripts/sqlite_backup.py",
+            "scripts/export_personal_library.py",
+            "scripts/import_personal_library.py",
             suffix=".py",
         )
         copy_tracked(release, "pilotdeck-skill", suffix=(".md", ".py"))
