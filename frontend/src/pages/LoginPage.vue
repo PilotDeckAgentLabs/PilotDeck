@@ -17,7 +17,15 @@
         </template>
         <template v-else>正在加载…</template>
       </div>
-      <form v-else class="auth-form login-form" @submit.prevent="submit" @input="errorMessage = ''">
+      <form v-else class="auth-form login-form" @submit.prevent="submit" @input="errorMessage = googleMessage = ''">
+        <div v-if="googleMessage" class="error-message" role="alert">{{ googleMessage }}</div>
+        <template v-if="cloud && config.googleLogin && mode !== 'reset'">
+          <button type="button" class="google-button" :disabled="busy" @click="continueWithGoogle">
+            <img src="/res/google-g.png" width="20" height="20" alt="">
+            {{ openingGoogle ? '正在前往 Google…' : mode === 'login' ? '使用 Google 登录' : '使用 Google 注册' }}
+          </button>
+          <div class="separator">或使用邮箱{{ mode === 'login' ? '登录' : '注册' }}</div>
+        </template>
         <div class="form-group">
           <label for="username" class="form-label">{{ cloud ? '邮箱' : '用户名' }}</label>
           <input id="username" ref="identity" v-model="username" :type="cloud ? 'email' : 'text'"
@@ -66,9 +74,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { isTaskView } from '../features/tasks/model'
+import { loginDestination, loginPages, rememberGoogleDestination } from '../router/loginDestination'
 import { useAuthStore } from '../stores/auth'
-import { getAuthConfig, login, register, resetPassword, sendVerificationCode, type AuthConfig } from '../api/auth'
+import { getAuthConfig, login, register, resetPassword, sendVerificationCode, startGoogle, type AuthConfig } from '../api/auth'
 import FlightScene from '../components/FlightScene.vue'
 import PasswordFields from '../components/PasswordFields.vue'
 import DeckIcon from '../components/DeckIcon.vue'
@@ -77,16 +85,11 @@ import { ApiError } from '../api/http'
 const router = useRouter()
 const authStore = useAuthStore()
 const route = useRoute()
-const pages = { tasks: '任务中心', projects: '项目', workspaces: '工作空间', access: 'Agent 接入' }
-const page = computed(() => {
-  const name = route.query.page
-  return typeof name === 'string' && Object.prototype.hasOwnProperty.call(pages, name)
-    ? name as keyof typeof pages : undefined
-})
+const target = computed(() => loginDestination(route.query))
 const destination = computed(() => {
-  if (!page.value) return ''
-  if (page.value === 'tasks') return route.query.task ? '这项任务' : ''
-  return pages[page.value]
+  if (!target.value) return ''
+  if (target.value.name === 'tasks') return target.value.query.task ? '这项任务' : ''
+  return loginPages[target.value.name]
 })
 
 type Mode = 'login' | 'register' | 'reset'
@@ -108,24 +111,51 @@ const username = ref('')
 const password = ref('')
 const code = ref('')
 const errorMessage = ref('')
+const googleMessage = ref('')
 const notice = ref('')
 const submitting = ref(false)
 const sending = ref(false)
-const busy = computed(() => submitting.value || sending.value)
+const openingGoogle = ref(false)
+const busy = computed(() => submitting.value || sending.value || openingGoogle.value)
 
 async function loadConfig() {
   errorMessage.value = ''
   try {
     config.value = await getAuthConfig()
+    const feedback = authStore.loginMessage
+    if (cloud.value && feedback) {
+      const hint = config.value.registrationOpen === false ? '' : feedback.registrationHint
+      googleMessage.value = feedback.text + (hint || '')
+    }
+    authStore.loginMessage = undefined
   } catch {
     errorMessage.value = '无法加载登录设置，请检查网络。'
   }
 }
 onMounted(loadConfig)
 
+async function continueWithGoogle() {
+  if (busy.value || mode.value === 'reset' || !cloud.value || !config.value?.googleLogin) return
+  openingGoogle.value = true
+  googleMessage.value = errorMessage.value = notice.value = ''
+  try {
+    const url = await startGoogle(mode.value)
+    rememberGoogleDestination(mode.value === 'login' ? target.value : undefined)
+    password.value = ''
+    code.value = ''
+    window.location.assign(url)
+  } catch (reason) {
+    googleMessage.value = reason instanceof ApiError && reason.statusCode
+      ? reason.message : '暂时无法打开 Google 登录页面，请稍后重试。'
+  } finally {
+    openingGoogle.value = false
+  }
+}
+
 function switchMode(next: Mode) {
   mode.value = next
   password.value = ''
+  googleMessage.value = ''
   errorMessage.value = ''
   nextTick(() => identity.value?.focus())
 }
@@ -190,14 +220,7 @@ async function submit() {
       await router.replace('/')
       return
     }
-    const query: Record<string, string> = {}
-    const view = route.query.view
-    if (page.value === 'tasks' && isTaskView(view)) query.view = view
-    for (const key of ['project', 'task']) {
-      const value = route.query[key]
-      if (typeof value === 'string' && value.length <= 200) query[key] = value
-    }
-    await router.replace(authStore.isOwner && page.value ? { name: page.value, query } : '/')
+    await router.replace(authStore.isOwner && target.value ? target.value : '/')
   } catch (error) {
     if (error instanceof ApiError && error.statusCode === 401 && mode.value === 'login') {
       errorMessage.value = cloud.value ? '邮箱或密码不正确，请核对后重试。' : '用户名或密码不正确，请核对后重试。'
@@ -328,6 +351,17 @@ async function submit() {
 .code-field button:disabled, .text-action:disabled { opacity: .6 }
 .notice { margin: 0; font-size: 14px; color: var(--status-completed-text) }
 .login-page .config-status { margin: 20px var(--inset); text-align: center; color: var(--text-secondary) }
+.google-button {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 48px; padding-inline: 12px; border: 1px solid #747775; border-radius: 9px;
+  background: #fff; color: #1f1f1f; font: 500 14px/20px "Google Sans", system-ui, sans-serif;
+}
+.google-button img { object-fit: contain }
+[data-theme="dark"] .google-button { background: #131314; color: #e3e3e3; border-color: #8e918f }
+.google-button:hover:not(:disabled) { box-shadow: var(--shadow-sm) }
+.google-button:disabled { opacity: .6 }
+.separator { display: flex; align-items: center; gap: 12px; color: var(--text-muted); font-size: 13px }
+.separator::before, .separator::after { content: ''; flex: 1; border-top: 1px solid var(--border-color) }
 
 @media (max-height: 680px) {
   .brand, .login-header { margin-bottom: 16px }

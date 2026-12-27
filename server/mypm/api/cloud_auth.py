@@ -1,10 +1,11 @@
-"""Email accounts for the Cloud deployment only."""
+"""Cloud email and Google sign-in, with explicit linking to an existing account."""
 
 import re
-from flask import Blueprint, current_app, g, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, redirect, request
 
 from .. import cloud_accounts as accounts
 from ..cloud_mail import configured_mailer
+from ..google_oidc import GoogleAuthError
 
 
 bp = Blueprint("cloud_auth", __name__)
@@ -30,6 +31,8 @@ def config():
     data = dict(mode="cloud", emailVerification=enabled, passwordReset=enabled)
     if current_app.config["CLOUD_REGISTRATION"] == "closed":
         data["registrationOpen"] = False
+    if current_app.extensions["google_oidc"]:
+        data["googleLogin"] = True
     return jsonify(success=True, data=data)
 
 
@@ -157,3 +160,79 @@ def reset_password():
     body, email = _credentials()
     accounts.reset_password(email, _password(body), _code(body))
     return jsonify(success=True)
+
+
+def _google_redirect(purpose: str, **credentials):
+    google = current_app.extensions["google_oidc"]
+    if not google:
+        raise accounts.AccountError("当前环境未启用 Google 登录", 403)
+    accounts.limit("google-ip", request.remote_addr or "", 60, 600)
+    params = accounts.begin_google(purpose, **credentials)
+    return jsonify(success=True, data=dict(url=google.authorize_url(**params)))
+
+
+@bp.post("/google/start")
+def google_start():
+    purpose = _body().get("purpose")
+    if purpose not in ("login", "register"):
+        raise accounts.AccountError("请选择登录或注册")
+    if purpose == "register":
+        _require_registration()
+    return _google_redirect(purpose)
+
+
+@bp.post("/google/link")
+def google_link():
+    accounts.limit("password-change", g.cloud_user["id"], 10, 600)
+    return _google_redirect(
+        "link", user=g.cloud_user, password=_password(_body(), "currentPassword")
+    )
+
+
+@bp.get("/google/callback")
+def google_callback():
+    if request.method != "GET":
+        return "", 405
+    google = current_app.extensions["google_oidc"]
+    states = request.args.getlist("state")
+    if not google or len(states) != 1:
+        return redirect("/login?google=expired", 303)
+    flow = accounts.consume_google_flow(states[0])
+    if not flow:
+        return redirect("/login?google=expired", 303)
+    target = "/" if flow["purpose"] == "link" else "/login"
+    codes = request.args.getlist("code")
+    result = "failed"
+    if (
+        flow["purpose"] == "register"
+        and current_app.config["CLOUD_REGISTRATION"] != "open"
+    ):
+        result = "closed"
+    elif request.args.get("error") == "access_denied":
+        result = "canceled"
+    elif "error" not in request.args and len(codes) == 1 and codes[0]:
+        try:
+            identity = google.exchange(
+                codes[0], nonce=flow["nonce"], verifier=flow["verifier"]
+            )
+            result = accounts.complete_google(
+                flow, identity.subject, _email(identity.email), identity.authoritative
+            )
+        except (GoogleAuthError, accounts.AccountError):
+            result = "failed"
+    # Only fixed local routes and result codes. Never forward OAuth arguments.
+    return redirect(f"{target}?google={result}", 303)
+
+
+@bp.post("/google/unlink")
+def google_unlink():
+    accounts.limit("password-change", g.cloud_user["id"], 10, 600)
+    return _signed_in(
+        accounts.unlink_google(g.cloud_user, _password(_body(), "currentPassword"))
+    )
+
+
+@bp.post("/set-password")
+def set_password():
+    accounts.limit("password-change", g.cloud_user["id"], 10, 600)
+    return _signed_in(accounts.set_password(g.cloud_user, _password(_body())))

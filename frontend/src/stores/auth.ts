@@ -6,6 +6,7 @@ import type { User } from '../api/types'
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<User | null>(null)
+  const loginMessage = ref<{ text: string; registrationHint?: string }>()
   const isCloud = computed(() => Boolean(user.value?.libraryId))
   const isOwner = computed(() => user.value?.role === 'admin')
 
@@ -38,5 +39,5 @@ export const useAuthStore = defineStore('auth', () => {
     if (event.persisted && isCloud.value) restartSession()
   })
 
-  return { user, isOwner, isCloud, setUser, restartSession, notifySessionChange }
+  return { user, loginMessage, isOwner, isCloud, setUser, restartSession, notifySessionChange }
 })

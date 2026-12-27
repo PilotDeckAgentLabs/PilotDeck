@@ -47,6 +47,8 @@ export interface User {
   role: string
   email?: string
   libraryId?: string
+  hasPassword?: boolean
+  googleLinked?: boolean
 }
 
 export interface LoginRequest {

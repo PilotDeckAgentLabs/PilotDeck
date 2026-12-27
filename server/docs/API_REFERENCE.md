@@ -27,12 +27,19 @@ If `data.registrationOpen` is `false`, hide registration and expect HTTP 403 for
 | `POST /api/auth/code` | `email`, `purpose` (`register` or `reset`). Delivery requires configured SMTP. |
 | `POST /api/auth/register` | `email`, `password`, `code` when enabled. Creates the account and its library, then signs in. |
 | `POST /api/auth/login` | `email` (or `username`) and `password`. |
+| `POST /api/auth/google/start` | `purpose` is `login` or `register`. Only explicit registration with open signup can create a library. Navigate to `data.url` in the same browser. |
+| `POST /api/auth/google/link` | Signed-in owner supplies `currentPassword`, then follows `data.url` to choose the matching Google account. |
+| `GET /api/auth/google/callback` | Provider redirect only. Consumes browser-bound state, then returns a 303 to a local page. Confirm the session with `/me`. |
+| `POST /api/auth/set-password` | `password` for a Google-only account within five minutes of Google sign-in. |
+| `POST /api/auth/google/unlink` | `currentPassword` required. Keeps the password and revokes other browser sessions. |
 | `GET /api/auth/me` | Returns the same `data.user` as login, including `id`, `email` and `libraryId`. |
 | `POST /api/auth/change-password` | `currentPassword`, `password`. Replaces the current session and revokes all others. |
 | `POST /api/auth/reset-password` | `email`, `code`, `password`. Revokes all browser sessions for that account. Sign in again. |
 | `POST /api/auth/logout` | Revokes the current browser session. |
 
-Send JSON from the same origin. Authenticated web clients echo `user.libraryId` in `X-PilotDeck-Library` on data requests, password changes and logout. A mismatch returns `409 ACCOUNT_CHANGED`. Discard stale state and reload. The server resolves the library from the session or the verified Agent credential. Never combine the two. Cloud's `admin` role means owner of one library. Instance administration and environment-based Agent credentials are self-hosted only.
+Only offer Google sign-in when `config` returns `data.googleLogin=true`. When enabled or linked, `data.user` includes `hasPassword` and `googleLinked`. Setting a first password and unlinking return the updated `data.user`. Email recovery only resets existing passwords.
+
+Send JSON from the same origin. Authenticated web clients echo `user.libraryId` in `X-PilotDeck-Library` on data requests, linking, unlinking, password changes and logout. A mismatch returns `409 ACCOUNT_CHANGED`. Discard stale state and reload. The server resolves the library from the session or the verified Agent credential. Never combine the two. Cloud's `admin` role means owner of one library. Instance administration and environment-based Agent credentials are self-hosted only.
 
 ### Web UI (Session Cookie)
 - `POST /api/auth/login` - Login with username/password

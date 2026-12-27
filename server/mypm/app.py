@@ -94,7 +94,11 @@ def create_app(config: Config | None = None) -> Flask:
                     )
                     response.mimetype = "application/json"
             response.headers["X-Content-Type-Options"] = "nosniff"
-            response.headers["Referrer-Policy"] = "same-origin"
+            response.headers["Referrer-Policy"] = (
+                "no-referrer"
+                if request.endpoint == "cloud_auth.google_callback"
+                else "same-origin"
+            )
             response.headers["X-Frame-Options"] = "DENY"
             return response
 
@@ -139,6 +143,13 @@ def create_app(config: Config | None = None) -> Flask:
             return None
         origin = request.headers.get("Origin")
         if cloud:
+            # The provider redirects across sites. Only this GET authenticates the
+            # request with a single-use state tied to the initiating browser instead.
+            if (
+                request.endpoint == "cloud_auth.google_callback"
+                and request.method == "GET"
+            ):
+                return None
             allowed = config.WEB_ORIGIN if secure else request.host_url.rstrip("/")
             if (origin and origin != allowed) or request.headers.get(
                 "Sec-Fetch-Site"
@@ -160,6 +171,13 @@ def create_app(config: Config | None = None) -> Flask:
             return jsonify(success=False, error="请在本站操作"), 403
         return None
 
+    if cloud:
+        from .google_oidc import configured_google
+
+        # Reject partial Google configuration before migrating accounts.db.
+        app.extensions["google_oidc"] = configured_google(
+            local=config.CLOUD_LOCAL, origin=config.WEB_ORIGIN
+        )
     configure_libraries(app)
 
     # Register blueprints

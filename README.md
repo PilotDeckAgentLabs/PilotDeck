@@ -24,7 +24,7 @@ English | [简体中文](README.zh-CN.md)
 
 The task center shows who has picked up each assignment, where it stalled and what was delivered. Review artifacts, charts and evidence before starting a follow-up. Model usage and cost remain optional project statistics.
 
-**Deployment modes.** Self-hosted is the default and keeps your existing database and logins. [PilotDeck Cloud](server/docs/CLOUD.md) runs the same application with email signup and a private project and task library for each account. Agent tokens are scoped to the issuing library. Existing self-hosted data stays on its original instance.
+**Deployment modes.** Self-hosted is the default and keeps your existing database and logins. [PilotDeck Cloud](server/docs/CLOUD.md) supports email and password plus optional Google sign-in. Link Google under My Account to use either method with the same private project and task library. Agent tokens stay scoped to the issuing library. Existing self-hosted data stays on its original instance.
 
 > **Explore without deploying:** Open the **[Interactive Console Showcase (`pilotdeckagentlabs.github.io/PilotDeck`)](https://pilotdeckagentlabs.github.io/PilotDeck/)**, or give [PilotDeck a ⭐ Star](https://github.com/PilotDeckAgentLabs/PilotDeck) to bookmark it for your self-hosted AgentOps stack.
 

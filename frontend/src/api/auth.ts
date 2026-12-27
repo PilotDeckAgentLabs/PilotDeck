@@ -4,6 +4,7 @@ import type { User, LoginRequest, AuthResponse } from './types'
 export interface AuthConfig {
   mode: 'self_hosted' | 'cloud'
   registrationOpen?: boolean
+  googleLogin?: boolean
   emailVerification: boolean
   passwordReset: boolean
 }
@@ -35,6 +36,34 @@ export function register(email: string, password: string, code?: string) {
 
 export function changePassword(currentPassword: string, password: string) {
   return startSession('/auth/change-password', { currentPassword, password })
+}
+
+export function setPassword(password: string) {
+  return startSession('/auth/set-password', { password })
+}
+
+export function unlinkGoogle(currentPassword: string) {
+  return startSession('/auth/google/unlink', { currentPassword })
+}
+
+async function googleAuthorizationUrl(endpoint: 'start' | 'link', body: object): Promise<string> {
+  const response = await apiFetch<{ data: { url: string } }>('/auth/google/' + endpoint, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+  const url = new URL(response.data.url)
+  if (url.protocol !== 'https:' || url.host !== 'accounts.google.com' || url.username || url.password) {
+    throw new ApiError('无法打开 Google 登录页面')
+  }
+  return url.href
+}
+
+export function startGoogle(purpose: 'login' | 'register') {
+  return googleAuthorizationUrl('start', { purpose })
+}
+
+export function linkGoogle(currentPassword: string) {
+  return googleAuthorizationUrl('link', { currentPassword })
 }
 
 export async function sendVerificationCode(email: string, purpose: 'register' | 'reset') {

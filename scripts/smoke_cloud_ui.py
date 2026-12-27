@@ -6,11 +6,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 
 from server.mypm import Config, cloud_accounts, create_app
+from server.mypm.google_oidc import GoogleClient, GoogleIdentity
 
 
 def exercise(browser, base, mailbox):
@@ -86,11 +88,90 @@ def exercise(browser, base, mailbox):
     assert not errors, errors
 
 
+def exercise_google(browser, base, app):
+    # Intercept the complete external origin. The browser still navigates across
+    # sites so the real cookie, callback, redirects and Vue router are exercised.
+    context = browser.new_context(viewport={"width": 390, "height": 860})
+    page = context.new_page()
+    page.set_default_timeout(8000)
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    callback = base + "/api/auth/google/callback"
+    provider = Mock(wraps=GoogleClient("test", "synthetic", callback))
+    provider.exchange.return_value = GoogleIdentity("first", "alpha@example.test", True)
+    app.extensions["google_oidc"] = provider
+
+    def consent(route):
+        query = parse_qs(urlsplit(route.request.url).query)
+        assert query["redirect_uri"] == [callback]
+        state = query["state"][0]
+        route.fulfill(
+            content_type="text/html",
+            body=f'<a href="{callback}?state={state}&amp;code=example">Approve test</a>',
+        )
+
+    context.route("https://accounts.google.com/**", consent)
+
+    def click(label):
+        if label in ("我的账号", "退出"):
+            page.locator(".console-header .menu-trigger").click()
+        page.get_by_role("button", name=label, exact=True).click()
+
+    def approve(path="/tasks"):
+        page.get_by_text("Approve test").click()
+        page.wait_for_url(base + path)
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+
+    page.goto(base + "/login")
+    click("使用 Google 登录")
+    approve("/login")
+    page.locator(".error-message").filter(has_text="邮箱").wait_for()
+    page.fill("#username", "alpha@example.test")
+    page.fill("#password", "reset-test-password")
+    click("登录")
+    click("我的账号")
+    click("绑定 Google")
+    page.fill("#current-password", "reset-test-password")
+    click("继续前往 Google")
+    approve()
+    click("退出")
+    click("使用 Google 登录")
+    approve()
+    page.get_by_role("link", name="项目管理").click()
+    page.get_by_text("个人项目 A", exact=True).first.wait_for()
+    click("我的账号")
+    click("解除绑定")
+    page.fill("#current-password", "reset-test-password")
+    click("确认解除绑定")
+    page.locator("#current-password").wait_for(state="detached")
+    click("退出")
+    provider.exchange.return_value = GoogleIdentity(
+        "second", "gamma@example.test", True
+    )
+    click("注册账号")
+    click("使用 Google 注册")
+    approve()
+    click("我的账号")
+    page.fill("#new-password", "gamma-test-password")
+    page.fill("#confirm-new-password", "gamma-test-password")
+    click("设置密码")
+    page.locator("#new-password").wait_for(state="detached")
+    click("退出")
+    page.fill("#username", "gamma@example.test")
+    page.fill("#password", "gamma-test-password")
+    click("登录")
+    click("我的账号")
+    page.get_by_text("已绑定", exact=True).wait_for()
+    assert "个人项目 A" not in page.content()
+    assert not errors, errors
+    context.close()
+
+
 def run():
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     with TemporaryDirectory() as temp, patch.dict(os.environ):
         for key in list(os.environ):
-            if key.startswith(("PILOTDECK_SMTP_", "PM_")):
+            if key.startswith(("PILOTDECK_SMTP_", "PILOTDECK_GOOGLE_", "PM_")):
                 del os.environ[key]
         config = Config()
         config.PILOTDECK_MODE = "cloud"
@@ -107,7 +188,9 @@ def run():
             try:
                 with sync_playwright() as pw:
                     browser = pw.chromium.launch(channel="msedge", headless=True)
-                    exercise(browser, f"http://127.0.0.1:{server.server_port}", mailbox)
+                    base = f"http://127.0.0.1:{server.server_port}"
+                    exercise(browser, base, mailbox)
+                    exercise_google(browser, base, app)
                     browser.close()
             finally:
                 server.shutdown()

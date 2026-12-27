@@ -82,6 +82,63 @@ class CloudAuthTests(unittest.TestCase):
         self.post("login", 413, username=self.email, password="a" * 8192)
         self.delivery.assert_not_called()
 
+    def test_v1_upgrade_keeps_password_session_library_and_agent_token(self):
+        original = self.post("register", email=self.email, password=self.password)
+        owner = original["data"]["user"]
+        project = self.client.post("/api/projects", json={"name": "Existing"}).json[
+            "data"
+        ]
+        token = self.client.post(
+            "/api/access/tokens", json=dict(name="Existing", role="supervisor")
+        ).json["data"]
+        cookie_name = self.app.config["SESSION_COOKIE_NAME"]
+        cookie = self.client.get_cookie(cookie_name)
+        library = self.database.parent / "libraries" / (owner["libraryId"] + ".db")
+        snapshot = library.read_bytes()
+        # Rebuild the three-column v1 session table in the disposable fixture.
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.executescript("""
+                DROP TABLE google_flows;
+                DROP TABLE google_identities;
+                ALTER TABLE browser_sessions RENAME TO sessions_v2;
+                CREATE TABLE browser_sessions (
+                    digest TEXT PRIMARY KEY NOT NULL,
+                    account_id TEXT NOT NULL REFERENCES accounts(id),
+                    expires_at INTEGER NOT NULL
+                );
+                INSERT INTO browser_sessions SELECT digest, account_id, expires_at FROM sessions_v2;
+                DROP TABLE sessions_v2;
+                CREATE INDEX sessions_by_account ON browser_sessions(account_id);
+                CREATE INDEX sessions_expiry ON browser_sessions(expires_at);
+                PRAGMA user_version=1;
+            """)
+            accounts = db.execute("SELECT * FROM accounts").fetchall()
+        with patch.dict(os.environ, PILOTDECK_GOOGLE_CLIENT_ID="test-only"):
+            with self.assertRaisesRegex(RuntimeError, "PILOTDECK_GOOGLE_CLIENT_SECRET"):
+                create_app(self.config)
+            with closing(sqlite3.connect(self.database)) as db:
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 1)
+        create_app(self.config)
+        self.app = create_app(self.config)
+        self.assertEqual(snapshot, library.read_bytes())
+        with closing(sqlite3.connect(self.database)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(accounts, db.execute("SELECT * FROM accounts").fetchall())
+            self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        self.client = self.app.test_client()
+        self.client.set_cookie(cookie_name, cookie.value)
+        self.assertEqual(self.client.get("/api/auth/me").json, original)
+        self.post("logout")
+        self.assertEqual(
+            self.post("login", email=self.email, password=self.password), original
+        )
+        agent = self.app.test_client()
+        agent.environ_base["HTTP_X_PM_AGENT_TOKEN"] = token["token"]
+        self.assertEqual(agent.get("/api/agent/me").json["data"]["id"], token["id"])
+        self.assertEqual(
+            agent.get("/api/projects").json["data"][0]["id"], project["id"]
+        )
+
     def test_registration_login_and_logout_replay(self):
         user = self.post("register", email=self.email.upper(), password=self.password)[
             "data"

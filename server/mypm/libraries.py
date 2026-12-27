@@ -105,6 +105,9 @@ def bind_cloud_library():
     if request.blueprint == "cloud_auth" and request.endpoint not in {
         "cloud_auth.logout",
         "cloud_auth.change_password",
+        "cloud_auth.google_link",
+        "cloud_auth.google_unlink",
+        "cloud_auth.set_password",
     }:
         return None
 

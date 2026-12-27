@@ -1,2 +1,3 @@
-# Only needed for the production Cloud entrypoint in server/main.py.
+# Cloud runtime and optional Google sign-in.
 waitress==3.0.2
+google-auth[requests]==2.63.7

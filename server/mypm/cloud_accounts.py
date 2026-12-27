@@ -18,6 +18,8 @@ LOCAL_ID = 0x50444C41
 PASSWORD_METHOD = "scrypt:32768:8:3"
 CODE_LIFETIME = 600
 CODE_ATTEMPTS = 5
+GOOGLE_WINDOW = 300
+GOOGLE_ISSUER = "https://accounts.google.com"
 
 
 class AccountError(Exception):
@@ -26,11 +28,11 @@ class AccountError(Exception):
         self.status = status
 
 
-def _verify_schema(db: sqlite3.Connection, local: bool) -> None:
+def _verify_schema(db: sqlite3.Connection, local: bool, version: int = 2) -> None:
     if (
         db.execute("PRAGMA application_id").fetchone()[0]
         != (LOCAL_ID if local else PRODUCTION_ID)
-        or db.execute("PRAGMA user_version").fetchone()[0] != 1
+        or db.execute("PRAGMA user_version").fetchone()[0] != version
     ):
         raise RuntimeError("Invalid Cloud account database, version or deployment mode")
 
@@ -77,6 +79,26 @@ def initialize(root: Path, *, local: bool) -> None:
             db.execute("CREATE INDEX limits_expiry ON request_limits(expires_at)")
             db.execute(f"PRAGMA application_id={LOCAL_ID if local else PRODUCTION_ID}")
             db.execute("PRAGMA user_version=1")
+        if db.execute("PRAGMA user_version").fetchone()[0] == 1:
+            _verify_schema(db, local, 1)
+            # Only the identity store changes. Keep existing account, library and session IDs.
+            db.execute(
+                "ALTER TABLE browser_sessions ADD COLUMN google_authenticated_at INTEGER"
+            )
+            db.execute("""CREATE TABLE google_identities (
+                issuer TEXT NOT NULL, subject TEXT NOT NULL,
+                account_id TEXT UNIQUE NOT NULL REFERENCES accounts(id),
+                linked_at INTEGER NOT NULL, PRIMARY KEY (issuer, subject)
+            )""")
+            db.execute("""CREATE TABLE google_flows (
+                state_digest TEXT PRIMARY KEY NOT NULL, browser_digest TEXT NOT NULL,
+                purpose TEXT NOT NULL CHECK (purpose IN ('login', 'register', 'link')),
+                account_id TEXT REFERENCES accounts(id), nonce TEXT NOT NULL,
+                verifier TEXT NOT NULL, expires_at INTEGER NOT NULL,
+                CHECK ((purpose='link') = (account_id IS NOT NULL))
+            )""")
+            db.execute("CREATE INDEX google_expiry ON google_flows(expires_at)")
+            db.execute("PRAGMA user_version=2")
         _verify_schema(db, local)
         required = {
             "accounts",
@@ -84,6 +106,8 @@ def initialize(root: Path, *, local: bool) -> None:
             "browser_sessions",
             "email_codes",
             "request_limits",
+            "google_identities",
+            "google_flows",
         }
         tables = db.execute("SELECT name FROM sqlite_master WHERE type='table'")
         if not required.issubset(row[0] for row in tables):
@@ -117,34 +141,56 @@ def library_exists(library_id: str) -> bool:
 
 
 def _user(row: sqlite3.Row) -> dict:
-    return dict(
+    user = dict(
         id=row["id"],
         username=row["email"],
         email=row["email"],
         role="admin",
         libraryId=row["library_id"],
     )
+    if current_app.extensions.get("google_oidc") or row["google_linked"]:
+        user.update(
+            hasPassword=bool(row["has_password"]),
+            googleLinked=bool(row["google_linked"]),
+        )
+    return user
 
 
 def _session_digest() -> str:
     return sha256(session.get("sid", "").encode()).hexdigest()
 
 
-def session_user() -> dict | None:
+def _current_account(db: sqlite3.Connection) -> sqlite3.Row | None:
     if not session.get("sid") or not session.get("user_id"):
         return None
+    return db.execute(
+        """SELECT a.id, a.email, a.library_id, a.password_hash<>'' AS has_password,
+                  i.subject IS NOT NULL AS google_linked, s.google_authenticated_at
+           FROM accounts a
+           JOIN browser_sessions s ON s.account_id=a.id
+           JOIN libraries l ON l.id=a.library_id
+           LEFT JOIN google_identities i ON i.account_id=a.id
+           WHERE s.digest=? AND s.account_id=? AND s.expires_at>?""",
+        (_session_digest(), session["user_id"], int(time())),
+    ).fetchone()
+
+
+def session_user() -> dict | None:
+    if not session.get("sid"):
+        return None
     with _database() as db:
-        row = db.execute(
-            """SELECT a.id, a.email, a.library_id FROM accounts a
-               JOIN browser_sessions s ON s.account_id=a.id
-               JOIN libraries l ON l.id=a.library_id
-               WHERE s.digest=? AND s.account_id=? AND s.expires_at>?""",
-            (_session_digest(), session["user_id"], int(time())),
-        ).fetchone()
+        row = _current_account(db)
     return _user(row) if row else None
 
 
-def _new_session(db: sqlite3.Connection, account: sqlite3.Row) -> dict:
+def _require_session(db: sqlite3.Connection, account_id: str) -> sqlite3.Row:
+    account = _current_account(db)
+    if not account or account["id"] != account_id:
+        raise AccountError("会话已失效，请重新登录", 401)
+    return account
+
+
+def _new_session(db: sqlite3.Connection, account: sqlite3.Row, *, google=False) -> dict:
     now = int(time())
     lifetime = int(current_app.permanent_session_lifetime.total_seconds())
     db.execute("DELETE FROM browser_sessions WHERE expires_at<=?", (now,))
@@ -157,10 +203,11 @@ def _new_session(db: sqlite3.Connection, account: sqlite3.Row) -> dict:
         role="admin",
     )
     db.execute(
-        "INSERT INTO browser_sessions VALUES (?, ?, ?)",
-        (_session_digest(), account["id"], now + lifetime),
+        """INSERT INTO browser_sessions(digest,account_id,expires_at,google_authenticated_at)
+           VALUES (?, ?, ?, ?)""",
+        (_session_digest(), account["id"], now + lifetime, now if google else None),
     )
-    return _user(account)
+    return _user(_require_session(db, account["id"]))
 
 
 def logout() -> None:
@@ -240,6 +287,19 @@ def _consume_code(db, email: str, purpose: str, code: str) -> None:
     db.execute("DELETE FROM email_codes WHERE email=?", (email,))
 
 
+def _create_account(db: sqlite3.Connection, email: str, encoded: str) -> sqlite3.Row:
+    account_id, library_id = secrets.token_hex(16), secrets.token_hex(16)
+    now = int(time())
+    db.execute("INSERT INTO libraries VALUES (?, ?)", (library_id, now))
+    db.execute(
+        """INSERT INTO accounts(id,email,password_hash,library_id,created_at)
+           VALUES (?, ?, ?, ?, ?)""",
+        (account_id, email, encoded, library_id, now),
+    )
+    current_app.extensions["provision_library"](library_id)
+    return db.execute("SELECT * FROM accounts WHERE id=?", (account_id,)).fetchone()
+
+
 def register(email: str, password: str, code: str) -> dict:
     encoded = generate_password_hash(password, method=PASSWORD_METHOD)
     with _database(write=True) as db:
@@ -248,17 +308,7 @@ def register(email: str, password: str, code: str) -> dict:
         if db.execute("SELECT 1 FROM accounts WHERE email=?", (email,)).fetchone():
             db.commit()  # A valid email code can only be used once.
             raise AccountError("此邮箱已注册，请登录", 409)
-        account_id, library_id = secrets.token_hex(16), secrets.token_hex(16)
-        now = int(time())
-        db.execute("INSERT INTO libraries VALUES (?, ?)", (library_id, now))
-        db.execute(
-            """INSERT INTO accounts(id,email,password_hash,library_id,created_at)
-               VALUES (?, ?, ?, ?, ?)""",
-            (account_id, email, encoded, library_id, now),
-        )
-        current_app.extensions["provision_library"](library_id)
-        row = db.execute("SELECT * FROM accounts WHERE id=?", (account_id,)).fetchone()
-        return _new_session(db, row)
+        return _new_session(db, _create_account(db, email, encoded))
 
 
 def _authenticate(email: str, password: str, *, changing=False) -> sqlite3.Row:
@@ -267,9 +317,10 @@ def _authenticate(email: str, password: str, *, changing=False) -> sqlite3.Row:
             "SELECT * FROM accounts WHERE email=?", (email,)
         ).fetchone()
     # Use the same KDF cost for an unknown email. Hold no write lock while hashing.
-    if not account:
+    if not account or not account["password_hash"]:
         generate_password_hash(password, method=PASSWORD_METHOD)
-    if not account or not check_password_hash(account["password_hash"], password):
+        raise AccountError("邮箱或密码错误", 401)
+    if not check_password_hash(account["password_hash"], password):
         if changing:
             raise AccountError("当前密码错误")
         raise AccountError("邮箱或密码错误", 401)
@@ -301,14 +352,7 @@ def change_password(user: dict, current_password: str, password: str) -> dict:
     account = _authenticate(user["email"], current_password, changing=True)
     encoded = generate_password_hash(password, method=PASSWORD_METHOD)
     with _database(write=True) as db:
-        if (
-            account["id"] != user["id"]
-            or not db.execute(
-                "SELECT 1 FROM browser_sessions WHERE digest=? AND account_id=? AND expires_at>?",
-                (_session_digest(), account["id"], int(time())),
-            ).fetchone()
-        ):
-            raise AccountError("会话已失效，请重新登录", 401)
+        _require_session(db, account["id"])
         _replace_password(db, account["id"], encoded)
         return _new_session(db, account)
 
@@ -319,8 +363,145 @@ def reset_password(email: str, password: str, code: str) -> None:
     encoded = generate_password_hash(password, method=PASSWORD_METHOD)
     with _database(write=True) as db:
         _consume_code(db, email, "reset", code)
-        row = db.execute("SELECT id FROM accounts WHERE email=?", (email,)).fetchone()
+        # Email recovery only replaces a password. A Google-only account must
+        # first prove its linked subject, even if the email address was reassigned.
+        row = db.execute(
+            "SELECT id FROM accounts WHERE email=? AND password_hash<>''", (email,)
+        ).fetchone()
         if not row:
             db.commit()
             raise AccountError("验证码无效或已过期")
         _replace_password(db, row["id"], encoded)
+
+
+def set_password(user: dict, password: str) -> dict:
+    encoded = generate_password_hash(password, method=PASSWORD_METHOD)
+    with _database(write=True) as db:
+        account = _require_session(db, user["id"])
+        if account["has_password"] or not account["google_linked"]:
+            raise AccountError("已有密码，请使用修改密码", 409)
+        verified_at = account["google_authenticated_at"]
+        if verified_at is None or not 0 <= int(time()) - verified_at < GOOGLE_WINDOW:
+            raise AccountError(
+                "请退出后重新使用 Google 登录，并在 5 分钟内设置密码", 403
+            )
+        _replace_password(db, user["id"], encoded)
+        return _new_session(db, account)
+
+
+def unlink_google(user: dict, password: str) -> dict:
+    if not user.get("hasPassword"):
+        raise AccountError("请先设置密码，再解除绑定", 409)
+    account = _authenticate(user["email"], password, changing=True)
+    with _database(write=True) as db:
+        current = _require_session(db, account["id"])
+        if not current["google_linked"]:
+            raise AccountError("尚未绑定 Google", 409)
+        db.execute("DELETE FROM google_identities WHERE account_id=?", (current["id"],))
+        db.execute("DELETE FROM browser_sessions WHERE account_id=?", (current["id"],))
+        return _new_session(db, current)
+
+
+def _google_browser_digest() -> str:
+    if session.get("sid"):
+        return _session_digest()
+    return sha256(session.get("google_browser", "").encode()).hexdigest()
+
+
+def begin_google(purpose: str, *, user: dict | None = None, password: str = "") -> dict:
+    if purpose == "link":
+        if not user:
+            raise AccountError("请先登录", 401)
+        _authenticate(user["email"], password, changing=True)
+    elif session_user():
+        raise AccountError("已登录，请在我的账号中绑定 Google", 409)
+    elif session.get("sid") or not session.get("google_browser"):
+        # Tabs share the anonymous browser binding, but each has a separate state.
+        session.clear()
+        session["google_browser"] = secrets.token_urlsafe(32)
+
+    state = secrets.token_urlsafe(32)
+    nonce = secrets.token_urlsafe(32)
+    verifier = secrets.token_urlsafe(48)
+    now = int(time())
+    with _database(write=True) as db:
+        if user and _require_session(db, user["id"])["google_linked"]:
+            raise AccountError("已绑定 Google", 409)
+        db.execute("DELETE FROM google_flows WHERE expires_at<=?", (now,))
+        db.execute(
+            """INSERT INTO google_flows
+               (state_digest,browser_digest,purpose,account_id,nonce,verifier,expires_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (
+                sha256(state.encode()).hexdigest(),
+                _google_browser_digest(),
+                purpose,
+                user["id"] if user else None,
+                nonce,
+                verifier,
+                now + GOOGLE_WINDOW,
+            ),
+        )
+    return dict(state=state, nonce=nonce, verifier=verifier)
+
+
+def consume_google_flow(state: str) -> sqlite3.Row | None:
+    # Commit consumption before token exchange, including denial and provider failures.
+    if not state or not (session.get("sid") or session.get("google_browser")):
+        return None
+    digest = sha256(state.encode()).hexdigest()
+    with _database(write=True) as db:
+        flow = db.execute(
+            """SELECT * FROM google_flows
+               WHERE state_digest=? AND browser_digest=? AND expires_at>?""",
+            (digest, _google_browser_digest(), int(time())),
+        ).fetchone()
+        if flow:
+            db.execute("DELETE FROM google_flows WHERE state_digest=?", (digest,))
+            if flow["account_id"] and not _current_account(db):
+                return None
+        return flow
+
+
+def complete_google(
+    flow: sqlite3.Row, subject: str, email: str, authoritative: bool
+) -> str:
+    with _database(write=True) as db:
+        if flow["expires_at"] <= int(time()):
+            return "expired"
+        linked = db.execute(
+            """SELECT a.id, a.email FROM accounts a
+               JOIN google_identities i ON i.account_id=a.id
+               WHERE i.issuer=? AND i.subject=?""",
+            (GOOGLE_ISSUER, subject),
+        ).fetchone()
+        if flow["purpose"] == "link":
+            account = _current_account(db)
+            if not account or account["id"] != flow["account_id"]:
+                return "expired"
+            if linked or account["google_linked"]:
+                return "conflict"
+            if account["email"] != email:
+                return "email-mismatch"
+        elif linked:
+            # Email is mutable. Only the verified Google subject selects a linked account.
+            _new_session(db, linked, google=True)
+            return "signed-in"
+        else:
+            if db.execute("SELECT 1 FROM accounts WHERE email=?", (email,)).fetchone():
+                return "password-required"
+            if flow["purpose"] != "register":
+                return "not-linked"
+            if current_app.config["CLOUD_REGISTRATION"] != "open":
+                return "closed"
+            if not authoritative:
+                return "email-unverified"
+            # Empty hash means no local password. It can never pass _authenticate.
+            account = _create_account(db, email, "")
+
+        db.execute(
+            "INSERT INTO google_identities (issuer,subject,account_id,linked_at) VALUES (?,?,?,?)",
+            (GOOGLE_ISSUER, subject, account["id"], int(time())),
+        )
+        _new_session(db, account, google=True)
+        return "linked" if flow["purpose"] == "link" else "signed-in"
