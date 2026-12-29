@@ -38,3 +38,24 @@ python scripts/pilotdeck.py whoami
 | 写入超时或响应异常 | 先查服务端实际记录，确认是否需要重试。单次 HTTP 请求超时为 12 秒 |
 
 身份核对失败时停止远程操作。`scan` 和 `install` 不需要服务或 Token。
+
+### 定时巡检异常
+
+执行 `round [FILE]` 时，若读取快照超时、DNS 暂时不可用、连接中断或响应未收完，客户端等待 0.5 秒后用原身份和项目范围再试一次。HTTP 错误、证书校验失败、解析和本地文件错误不重试。写入命令及其预检不重试。宿主不要叠加整轮重试。
+
+宿主依据退出码判断结果。成功时只解析 stdout 的 JSON。stderr 中可保留如下格式的诊断行，包含失败阶段、尝试序号、累计毫秒和错误类别。禁止转发原始输出、清单路径或凭据。
+
+```text
+pilotdeck-round stage=request attempt=1 elapsed_ms=812 error=ConnectionResetError
+```
+
+用 Python `subprocess.run(..., capture_output=True)` 调用时，可按行筛选 `result.stderr`，只保留满足以下格式的诊断。首次失败后重试成功时也可能产生诊断行。
+
+```python
+import re
+
+pattern = rb"pilotdeck-round stage=(request|decode|validation|checklist|filter) attempt=[12] elapsed_ms=\d+ error=[A-Za-z0-9_]{1,64}"
+diagnostics = [line.decode("ascii") for line in result.stderr.splitlines() if re.fullmatch(pattern, line)]
+```
+
+`request` 对照服务端访问日志与身份审计，`decode` 和 `validation` 检查响应格式及配置，`checklist` 核对本地文件和返回的任务、工作空间字段，`filter` 核对队列结构。最终失败则停止本轮，不用旧快照推进。

@@ -4,10 +4,12 @@ import argparse
 import base64
 import json
 import os
-from http.client import HTTPException
+from http.client import HTTPException, IncompleteRead
 from pathlib import Path
 import re
+import socket
 import sys
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
@@ -117,6 +119,61 @@ def call(args, path, body=None, method=None):
     if "data" not in result:
         raise ValueError("服务未返回数据，请检查实例地址与版本")
     return result["data"]
+
+
+def read_round(args, suffix):
+    """Only the explicit round command may retry, never create's preflight GET."""
+    started = time.monotonic()
+
+    def diagnostic(stage, cause):
+        elapsed = round((time.monotonic() - started) * 1000)
+        return (
+            f"pilotdeck-round stage={stage} attempt={attempt} "
+            f"elapsed_ms={elapsed} error={cause}"
+        )
+
+    for attempt in (1, 2):
+        try:
+            snapshot = call(args, "tasks/round" + suffix)
+            break
+        except HTTPError as exc:
+            # HTTPError is also a URLError. Preserve the existing HTTP hints.
+            print(diagnostic("request", f"HTTP{exc.code}"), file=sys.stderr)
+            raise
+        except (OSError, HTTPException) as exc:
+            cause = exc.reason if isinstance(exc, URLError) else exc
+            transient = isinstance(
+                cause,
+                (
+                    TimeoutError,
+                    ConnectionResetError,
+                    ConnectionAbortedError,
+                    BrokenPipeError,
+                    IncompleteRead,
+                ),
+            ) or (isinstance(cause, socket.gaierror) and cause.errno == socket.EAI_AGAIN)
+            error = cause if isinstance(cause, BaseException) else exc
+            message = diagnostic("request", type(error).__name__)
+            if not transient or attempt == 2:
+                raise ValueError(message) from None
+            print(message, file=sys.stderr)
+            time.sleep(0.5)
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ValueError(diagnostic("decode", type(exc).__name__)) from None
+        except ValueError as exc:
+            print(diagnostic("validation", type(exc).__name__), file=sys.stderr)
+            raise
+
+    # Keep local errors outside the retry loop and private filenames out of stderr.
+    stage = "checklist"
+    try:
+        if args.target:
+            snapshot["checklist"] = reconcile(Path(args.target), snapshot)
+        stage = "filter"
+        filter_round(snapshot)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ValueError(diagnostic(stage, type(exc).__name__)) from None
+    return snapshot
 
 
 def identity(args):
@@ -278,11 +335,9 @@ def run():
         return call(args, "projects", read_body())
     if command in ("workspaces", "round"):
         suffix = "?" + urlencode({"projectId": args.project}) if args.project else ""
-        result = call(args, "tasks/" + command + suffix)
         if command == "round":
-            if args.target:
-                result["checklist"] = reconcile(Path(args.target), result)
-            filter_round(result)
+            return read_round(args, suffix)
+        result = call(args, "tasks/workspaces" + suffix)
         if args.markdown:
             sys.stdout.buffer.write(workspace_markdown(result).encode("utf-8"))
             raise SystemExit(0)

@@ -1,15 +1,20 @@
 """Run the installed Skill against an isolated loopback server and temporary DB."""
 
 import importlib.util
+from http.client import IncompleteRead
+from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
+import socket
+import ssl
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 
 from werkzeug.serving import make_server, WSGIRequestHandler
 
@@ -23,6 +28,111 @@ CLI = Path(__file__).resolve().parents[1] / "pilotdeck-skill/scripts/pilotdeck.p
 class QuietRequests(WSGIRequestHandler):
     def log_request(self, *args):
         pass
+
+
+class RoundTransportTests(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("skill_cli", CLI)
+        self.cli = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules), patch.object(
+            sys, "path", [str(CLI.parent), *sys.path]
+        ):
+            spec.loader.exec_module(self.cli)
+        self.stderr = StringIO()
+        for change in (
+            patch.dict(
+                os.environ,
+                PILOTDECK_TOKEN="private",
+                PILOTDECK_URL="https://example.invalid",
+            ),
+            patch.object(sys, "stderr", self.stderr),
+            patch.object(sys, "argv", ["cli", "round", "--project", "private"]),
+            patch.object(self.cli.time, "sleep"),
+        ):
+            change.start()
+            self.addCleanup(change.stop)
+        opener = patch.object(self.cli, "build_opener")
+        self.request = opener.start().return_value.open
+        self.addCleanup(opener.stop)
+
+    def snapshot(self):
+        return BytesIO(
+            b'{"success":true,"data":{"tasks":[],"queues":{"ownerExecution":[]}}}'
+        )
+
+    def test_transient_failure_retries_same_scoped_get_once(self):
+        for error in (
+            URLError(ConnectionResetError("private")),
+            IncompleteRead(b"private"),
+            URLError(socket.gaierror(socket.EAI_AGAIN, "private")),
+        ):
+            with self.subTest(error=type(error).__name__):
+                self.request.reset_mock()
+                self.request.side_effect = [error, self.snapshot()]
+                self.assertTrue(self.cli.run()["executionSupported"])
+                self.assertEqual(self.request.call_count, 2)
+                for opened in self.request.call_args_list:
+                    req = opened.args[0]
+                    self.assertEqual(req.get_method(), "GET")
+                    self.assertEqual(req.selector, "/api/tasks/round?projectId=private")
+                    self.assertIsNone(req.data)
+                    self.assertEqual(opened.kwargs["timeout"], 12)
+        self.assertIn("stage=request attempt=1", self.stderr.getvalue())
+        self.assertNotIn("private", self.stderr.getvalue())
+
+    def test_retry_exhaustion_is_sanitized(self):
+        self.request.side_effect = TimeoutError("private")
+        with self.assertRaises(SystemExit) as exit_info:
+            self.cli.main()
+        self.assertEqual(self.request.call_count, 2)
+        self.assertRegex(
+            str(exit_info.exception),
+            r"stage=request attempt=2 elapsed_ms=\d+ error=TimeoutError$",
+        )
+        self.assertNotIn("private", self.stderr.getvalue() + str(exit_info.exception))
+
+    def test_http_tls_invalid_response_and_local_failures_do_not_retry(self):
+        for response, expected in (
+            (HTTPError("private", 401, "private", {}, None), "HTTP 401"),
+            (HTTPError("private", 403, "private", {}, None), "HTTP 403"),
+            (HTTPError("private", 302, "private", {}, None), "HTTP 302"),
+            (URLError(ssl.SSLCertVerificationError("private")), "SSLCertVerificationError"),
+            (BytesIO(b'{"private":'), "stage=decode"),
+            (BytesIO(b'{"success":false,"error":"private"}'), "stage=validation"),
+            (BytesIO(b'{"success":true,"data":{}}'), "stage=filter"),
+        ):
+            with self.subTest(expected=expected):
+                self.request.reset_mock()
+                self.stderr.seek(0)
+                self.stderr.truncate()
+                self.request.side_effect = [response]
+                with self.assertRaises(SystemExit) as exit_info:
+                    self.cli.main()
+                message = self.stderr.getvalue() + str(exit_info.exception)
+                self.assertIn(expected, message)
+                self.assertNotIn("private", message)
+                self.assertEqual(self.request.call_count, 1)
+        self.request.reset_mock()
+        self.request.side_effect = [self.snapshot()]
+        with patch.object(sys, "argv", ["cli", "round", "private.md"]), patch.object(
+            self.cli, "reconcile", side_effect=TimeoutError("private")
+        ):
+            with self.assertRaisesRegex(SystemExit, "stage=checklist") as exit_info:
+                self.cli.main()
+        self.assertNotIn("private", str(exit_info.exception))
+        self.assertEqual(self.request.call_count, 1)
+
+    def test_create_preflight_and_writes_never_retry(self):
+        self.request.side_effect = ConnectionResetError("private")
+        for command, method in (("create", "GET"), ("project", "POST")):
+            self.request.reset_mock()
+            with patch.object(sys, "argv", ["cli", command]), patch.object(
+                self.cli, "read_body", return_value={}
+            ):
+                with self.assertRaises(SystemExit):
+                    self.cli.main()
+            self.assertEqual(self.request.call_count, 1)
+            self.assertEqual(self.request.call_args.args[0].get_method(), method)
 
 
 class SkillTests(unittest.TestCase):
